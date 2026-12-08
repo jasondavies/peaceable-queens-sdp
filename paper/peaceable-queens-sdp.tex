@@ -81,16 +81,19 @@ density $\lim_{n\to\infty}a(n)/n^2$ is separate from this finite
 shortfall.
 
 The line-colouring formulation has precedents in constraint and integer
-programming \cite{SPG,DF}. Exact computations up to $n=20$ have confirmed
-$a(n)=\lfloor7n^2/48\rfloor$ for $10\le n\le20$, including $a(16)$ by
-integer programming \cite{DF} and $a(19),a(20)$ by fixing rows and columns
-and bounding both families of diagonals simultaneously by a minimum cut
-\cite{Davies}. Clinch, Drescher, Huynh and Saffidine study
-constructions, asymptotic upper bounds and exact algorithms in a broader
-setting \cite{CDHS}. Our upper bound works one level earlier: it lets row
-and column colours vary together while fixing only their sums in
-specified blocks, and Section~\ref{sec:projection} shows how a single
-semidefinite certificate bounds all profiles of a partition at once.
+programming \cite{SPG,DF}. Exact computations up to $n=21$ have confirmed
+$a(n)=\lfloor7n^2/48\rfloor$ for $10\le n\le21$, including $a(16)=37$ by
+integer programming \cite{DF}, $a(17)=42$ and $a(18)=47$ by Arevalo
+\cite{Arevalo}, $a(19)=52$ and $a(20)=58$ by fixing rows and columns and
+bounding both families of diagonals simultaneously by a minimum cut
+\cite{Davies}, and $a(21)=64$ by Delssin \cite{Delssin} (examining
+$227{,}991{,}480{,}938$ row and column patterns up to symmetry). Clinch,
+Drescher, Huynh and Saffidine study constructions, asymptotic upper
+bounds and exact algorithms in a broader setting \cite{CDHS}. Our upper
+bound works one level earlier: it lets row and column colours vary
+together while fixing only their sums in specified blocks, and
+Section~\ref{sec:projection} shows how a single semidefinite certificate
+bounds all profiles of a partition at once.
 
 \begin{theorem}\label{thm:main}
 The unrestricted peaceable queens numbers satisfy:
@@ -757,7 +760,7 @@ summarise the authoritative receipt
 \toprule
 Quantity & Verified value \\
 \midrule
-Archive file & \texttt{a49\_compact\_proof.a49z} \\
+Archive file & \href{https://huggingface.co/datasets/jasondavies/peaceable-queens-sdp/tree/v1}{\texttt{a49\_compact\_proof.a49z} (\texttt{v1})} \\
 Archive size & $193{,}031{,}677{,}779$ bytes ($179.77\,\mathrm{GiB}$) \\
 Archive SHA-256 & \texttt{ce6037f9a8ea9f94\dots e8d8ebccd9c39f} \\
 Base / auxiliary tile mode & $T_{19}$ (\texttt{tile\_mode = 1}) \\
@@ -810,9 +813,11 @@ The repository contains the complete pure-CPU verifier stack
 explicit lower-bound witness table (\path{validation/lower_bounds_1_49.json}),
 the source SHA-256 manifest (\path{validation/verifier_sha256.txt}), the
 full audit log (\path{validation/a49_compact_proof.audit.log}), and the
-audit receipt (\path{validation/a49_compact_proof.receipt.json});
-the $179.77\,\mathrm{GiB}$ certificate archive is distributed separately.
-Given \path{a49_compact_proof.a49z} in a writable directory (the
+audit receipt (\path{validation/a49_compact_proof.receipt.json}). The
+$179.77\,\mathrm{GiB}$ certificate archive is hosted at
+\href{https://huggingface.co/datasets/jasondavies/peaceable-queens-sdp/tree/v1}{\nolinkurl{huggingface.co/datasets/jasondavies/peaceable-queens-sdp}}
+(tag \texttt{v1}), together with its \texttt{SHA256SUMS}, receipt, and
+audit log. Given \path{a49_compact_proof.a49z} in a writable directory (the
 streaming loader creates temporary memmaps beside the archive and in
 \path{/dev/shm}, using $101.21\,\mathrm{GiB}$ of disk scratch on the
 archive's filesystem in addition to the archive, $120.61\,\mathrm{GiB}$
@@ -821,12 +826,13 @@ replay before automatic cleanup), an independent replay requires
 only Python~3 with NumPy, \texttt{g++}, and \texttt{zstd} (and Lean~4
 \texttt{v4.34.0} to re-check \path{lean/}):
 \begin{verbatim}
+  hf download jasondavies/peaceable-queens-sdp a49_compact_proof.a49z \
+      --revision v1 --local-dir .
   ./verifier/build_and_selftest.sh
   (cd lean && lake build)
   OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u \
-      verifier/audit_compact_proof.py /path/to/a49_compact_proof.a49z \
-      --expect-full-132 --threads 16 \
-      --receipt-out a49_compact_proof.receipt.json
+      verifier/audit_compact_proof.py ./a49_compact_proof.a49z \
+      --threads 16 --receipt-out a49_compact_proof.receipt.json
 \end{verbatim}
 The self-test script compiles all three C++ shared libraries with strict
 IEEE-754 flags, runs all four built-in self-tests, confirms the
@@ -1048,9 +1054,14 @@ cushion terms themselves is at most $10^{-13}\ll10^{-10}$. Rounding
 completes the binary64 upper bound, and the audit gate $350-10^{-6}$
 provides a further $10^{-6}$ margin beyond every allowance above.
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{10}
 \bibitem{Ainley}
 S. Ainley, \emph{Mathematical Puzzles}, G. Bell \& Sons, London, 1977.
+
+\bibitem{Arevalo}
+F. Arevalo, \href{https://fabianarevalo.com/peaceable-queens}{The
+sixteenth, seventeenth and eighteenth peaceable queens numbers: 37, 42,
+47}, computational research note, 2026.
 
 \bibitem{CDHS}
 K. Clinch, M. Drescher, T. Huynh and A. Saffidine,
@@ -1061,6 +1072,10 @@ and algorithms for peaceable queens}, in \emph{Proceedings of ALENEX
 \bibitem{Davies}
 J. Davies, \href{https://hexagonmath.org/pdf/2611.00729v1}{Peaceable
 queens on boards of size 16 to 20}, preprint, 2026.
+
+\bibitem{Delssin}
+K. Delssin, \href{https://doi.org/10.5281/zenodo.24516209}{The
+$21\times21$ peaceable queens number}, preprint, Zenodo, 2026.
 
 \bibitem{DF}
 N. DiMichele and M. Forbes, \href{https://doi.org/10.1287/ited.2024.0122}{Puzzle---Queen

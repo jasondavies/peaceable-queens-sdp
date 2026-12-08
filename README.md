@@ -2,7 +2,7 @@
 
 How many queens can two equally large armies place on an $n \times n$ chessboard if opposing queens may never attack? We prove unconditionally that **`a(49) = 349`**, one below the proposed finite formula $\lfloor 7 \cdot 49^2 / 48 \rfloor = 350$. Alongside explicit conflict-free placements showing $a(n) \ge \lfloor 7n^2/48 \rfloor$ for every $1 \le n \le 48$, this establishes that **$n = 49$ is the smallest board where $a(n)$ falls short of $\lfloor 7n^2/48 \rfloor$**.
 
-[Read the paper (PDF)](paper/peaceable-queens-sdp.pdf) · [LaTeX source](paper/peaceable-queens-sdp.tex) · [Zero-trust audit receipt](validation/a49_compact_proof.receipt.json)
+[Read the paper (PDF)](paper/peaceable-queens-sdp.pdf) · [LaTeX source](paper/peaceable-queens-sdp.tex) · [Zero-trust audit receipt](validation/a49_compact_proof.receipt.json) · [Certificate archive (`v1`, Hugging Face)](https://huggingface.co/datasets/jasondavies/peaceable-queens-sdp/tree/v1)
 
 ## Zero-trust audit summary
 
@@ -10,7 +10,7 @@ The upper bound $a(49) \le 349$ (excluding $350$ across all $132$ canonical area
 
 | Quantity | Verified value |
 | --- | ---: |
-| Archive (`a49_compact_v1`, distributed separately) | `a49_compact_proof.a49z` |
+| Archive (`a49_compact_v1`, [Hugging Face `v1`](https://huggingface.co/datasets/jasondavies/peaceable-queens-sdp/tree/v1)) | `a49_compact_proof.a49z` |
 | Compressed size | `193,031,677,779` bytes (`179.77 GiB`) |
 | Archive SHA-256 | `ce6037f9a8ea9f9498f7daa169eedf176a2ac822fd6b81c5bce8d8ebccd9c39f` |
 | Canonical $(r,c)$ classes | `132` (`4,132,252,262` raw $H_5$ pairs → `951,866,101` $G_{16}$ orbits) |
@@ -54,18 +54,20 @@ Requires Python 3 with NumPy, `g++` (C++17), and `zstd`:
 (cd lean && lake build)
 ```
 
-### 3. Replay the full 132-class zero-trust audit on CPU
+### 3. Download the archive and replay the full 132-class zero-trust audit on CPU
 
-Given the released archive `a49_compact_proof.a49z` (SHA-256 `ce6037f9a8ea9f9498f7daa169eedf176a2ac822fd6b81c5bce8d8ebccd9c39f`):
+Download `a49_compact_proof.a49z` (SHA-256 `ce6037f9a8ea9f9498f7daa169eedf176a2ac822fd6b81c5bce8d8ebccd9c39f`) from the versioned Hugging Face dataset ([`jasondavies/peaceable-queens-sdp`, tag `v1`](https://huggingface.co/datasets/jasondavies/peaceable-queens-sdp/tree/v1)):
 
 ```sh
+hf download jasondavies/peaceable-queens-sdp a49_compact_proof.a49z \
+    --revision v1 --local-dir .
+
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u \
-    verifier/audit_compact_proof.py /path/to/a49_compact_proof.a49z \
-    --expect-full-132 --threads 16 \
-    --receipt-out a49_compact_proof.receipt.json
+    verifier/audit_compact_proof.py ./a49_compact_proof.a49z \
+    --threads 16 --receipt-out a49_compact_proof.receipt.json
 ```
 
-The archive's parent directory **must be writable**: the streaming loader creates temporary memmaps (`.a49_load_<pid>_*`) beside the archive as well as in `/dev/shm`. In the recorded replay of the `179.77 GiB` archive, the loader used `101.21 GiB` of disk scratch on the archive's filesystem (in addition to the archive itself), `120.61 GiB` in `/dev/shm`, and `8.12 GiB` of RAM, cleaning all temporary files automatically on exit. It writes a JSON receipt only after confirming zero surviving orbits and all positive controls.
+The archive's parent directory **must be writable**: the streaming loader creates temporary memmaps (`.a49_load_<pid>_*`) beside the archive as well as in `/dev/shm`. In the recorded replay of the `179.77 GiB` archive, the loader used `101.21 GiB` of disk scratch on the archive's filesystem (in addition to the archive itself), `120.61 GiB` in `/dev/shm`, and `8.12 GiB` of RAM, cleaning all temporary files automatically on exit. It enforces full 132-class whole-board scope by default and writes a `VERIFIED_ZERO_TRUST` JSON receipt only after confirming zero surviving orbits and all base sanity checks.
 
 ## Build the paper
 
