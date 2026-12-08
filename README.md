@@ -2,7 +2,7 @@
 
 How many queens can two equally large armies place on an $n \times n$ chessboard if opposing queens may never attack? We prove unconditionally that **`a(49) = 349`**, one below the proposed finite formula $\lfloor 7 \cdot 49^2 / 48 \rfloor = 350$. Alongside explicit conflict-free placements showing $a(n) \ge \lfloor 7n^2/48 \rfloor$ for every $1 \le n \le 48$, this establishes that **$n = 49$ is the smallest board where $a(n)$ falls short of $\lfloor 7n^2/48 \rfloor$**.
 
-[Read the paper (PDF)](paper/peaceable-queens-sdp.pdf) · [LaTeX source](paper/peaceable-queens-sdp.tex) · [Zero-trust audit receipt](validation/a49_compact_proof.receipt.json) · [Certificate archive (`v1`, Hugging Face)](https://huggingface.co/datasets/jasondavies/peaceable-queens-sdp/tree/v1)
+[Hexagon 2612.00851](https://hexagonmath.org/2612.00851) · [Read the paper (PDF)](paper/peaceable-queens-sdp.pdf) · [LaTeX source](paper/peaceable-queens-sdp.tex) · [Zero-trust audit receipt](validation/a49_compact_proof.receipt.json) · [Certificate archive (`v1`, Hugging Face)](https://huggingface.co/datasets/jasondavies/peaceable-queens-sdp/tree/v1)
 
 ## Zero-trust audit summary
 
