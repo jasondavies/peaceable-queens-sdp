@@ -1,26 +1,20 @@
 /-
   PeaceableQueens/KerET19.lean
-  Machine-checked Lean 4 soundness formalization for the Compact Whole-Board `a(49) = 349`
-  (`T = 350`) certificate upgrades (`kere_tile_engine.cpp` & `audit_compact_proof.py`):
+  Pure-core Lean 4 (no Mathlib, zero external axioms) formalisation of the integer (`Int`)
+  algebraic identities underlying the `T19` tiled `ker(E)` certificate framework:
 
     1. General 1D & 2D Disjoint Rectangular Tile-Partition Summation (`sumRange_partition`,
-       `sumRange2D_tile_partition`), plus machine-checked verification that the palindromic
-       19-block partition `T19 = [2,2,3,3, 3,3,2,2, 3,3,3, 2,2,3,3, 3,3,2,2]` partitions `[0, 49)`
-       into 19 positive blocks (`361` disjoint `{2,3}×{2,3}` tiles on `49 × 49`) with exact
-       palindrome symmetry (`t19Widths (18 - t) = t19Widths t`, preserving `G16 = D4 × Z2_color`).
+       `sumRange2D_tile_partition`), plus verification that `T19 = [2,2,3,3, 3,3,2,2, 3,3,3,
+       2,2,3,3, 3,3,2,2]` partitions `[0, 49)` into 19 positive blocks with palindromic widths
+       (`t19Widths (18 - t) = t19Widths t`).
     2. Tiled Joint Line-State Dominance (`board_tiled_10monomial_sum_bound` and
-       `board_t19_10monomial_sum_bound`): tightens 1×1 16-corner cell bounds by maximizing
-       jointly over consistent line colorings `(rB, cB, sB, dB)` on each tile (`tile_mode = 1`),
-       supporting optional `S_48 = ±1` main-antidiagonal pinning (`PinSpec`).
-    3. Full Tiled `ker(E)` Cholesky Residual-Verified Upper Bound (`kerE_tiled_certificate_upper_bound`
-       and `kerE_t19_certificate_upper_bound`).
-    4. Stage-B Case-Split Combinators:
-       - `s48_two_way_bound`: exhaustive `sB 48 = false` (`S_48 = -1`) ∨ `sB 48 = true` (`S_48 = +1`)
-         elimination (`B3` records in `audit_compact_proof.py`).
-       - `countRange_subblock_split` & `block_split_exhaustive_bound`: exact conservation and
-         range bounds `ua + ub = u`, `ua ≤ wa`, `ub ≤ wb` for recursive block splits (`B4` tree records).
-
-  Zero external axioms; pure Lean 4 core (no Mathlib).
+       `board_t19_10monomial_sum_bound`), supporting optional `S_48` pinning (`PinSpec`,
+       where `false` represents white / `+1` and `true` represents black / `-1`).
+    3. Integer (`Int`) algebraic Cholesky residual upper bound (`kerE_tiled_certificate_upper_bound`
+       and `kerE_t19_certificate_upper_bound`); note that the real-valued Helmert basis and
+       binary64 rounding allowances are justified separately in Section 4 and Appendix B of the paper.
+    4. Single-step subblock black-count conservation (`countRange_subblock_split` and
+       `block_split_exhaustive_exclusion`).
 -/
 import PeaceableQueens.Basic
 import PeaceableQueens.Certificate
@@ -490,22 +484,9 @@ theorem kerE_t19_certificate_upper_bound
     N_E p_s y Y2 hdecomp hy_norm
     L z eps_Q eps_B hepsQ_nn hepsB_nn hRQ_row hRQ_col hrB_sq
 
-/-! ### Section 5: Stage-B Case-Split Combinators (`s48` 2-Way Split & Block-Split Trees) -/
+/-! ### Section 5: Subblock Count Conservation -/
 
-/-- **Stage-B `s48` Two-Way Split Soundness (`audit_compact_proof.py:248`)**:
-    Notice each branch may even use its OWN mixing weight `p_neg` vs `p_pos`!
-    If `armyCount n B ≥ T` and `armyCount n W ≥ T` fails under `sB s_idx = false` (`pin_s48 = -1`)
-    AND fails under `sB s_idx = true` (`pin_s48 = +1`), then it fails unconditionally for `(rB, cB, sB, dB)`. -/
-theorem s48_two_way_exclusion
-    (s_idx : Nat) (sB : Nat → Bool) (GoalProp : Prop)
-    (h_neg : PinSpec (some false) s_idx sB → GoalProp)
-    (h_pos : PinSpec (some true) s_idx sB → GoalProp) :
-    GoalProp := by
-  cases hs : sB s_idx with
-  | false => exact h_neg hs
-  | true => exact h_pos hs
-
-/-- **Sub-block Population Conservation & Range (`audit_compact_proof.py:204-216`)**:
+/-- **Sub-block Population Conservation & Range (`audit_compact_proof.py:_verify_tree_rec`)**:
     Splitting a contiguous block `[s0, s0 + wa + wb)` of population `u` into sub-blocks of widths
     `wa` and `wb` yields sub-block populations `(ua, ub)` with `ua + ub = u`, `ua ≤ wa`, `ub ≤ wb`,
     so `max(0, u - wb) ≤ ua ≤ min(wa, u)`. -/

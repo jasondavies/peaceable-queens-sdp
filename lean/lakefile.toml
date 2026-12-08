@@ -1,10 +1,6 @@
 name = "PeaceableQueens"
 version = "0.1.0"
-defaultTargets = ["PeaceableQueens", "diff_check"]
+defaultTargets = ["PeaceableQueens"]
 
 [[lean_lib]]
 name = "PeaceableQueens"
-
-[[lean_exe]]
-name = "diff_check"
-root = "DiffMain"

@@ -737,7 +737,23 @@ theorem axisChargeExcludes_sound (n target : Nat) (hn : 0 < n)
     dsimp only at hrc
     omega
 
-/-- MAIN SOUNDNESS THEOREM FOR `fastCharge8Excludes` (`campaign49_engine.cpp:1461-1474`):
+/-- Column-axis Rank-Charge Soundness Corollary (`whole_board_h5.cpp:428`):
+    Direct transpose corollary of `axisChargeExcludes_sound` via `lineSeparation_transpose`
+    and `armyCount_transpose`. -/
+theorem colAxisChargeExcludes_sound (n target : Nat) (hn : 0 < n)
+    (B W : Nat → Nat → Bool) (rB cB sB dB : Nat → Bool)
+    (axis : Axis)
+    (hsep : LineSeparation n B W rB cB sB dB)
+    (hmatch : AxisMatches cB n 0 axis)
+    (hex : axisChargeExcludes axis (countRange n cB) (countRange n rB) n target = true) :
+    ¬ (armyCount n B ≥ target ∧ armyCount n W ≥ target) := by
+  intro ⟨hB, hW⟩
+  have hsepT := lineSeparation_transpose n hn B W rB cB sB dB hsep
+  have hBT : armyCount n (fun x y => B y x) ≥ target := by rw [armyCount_transpose]; exact hB
+  have hWT : armyCount n (fun x y => W y x) ≥ target := by rw [armyCount_transpose]; exact hW
+  exact axisChargeExcludes_sound n target hn _ _ cB rB sB _ axis hsepT hmatch hex ⟨hBT, hWT⟩
+
+/-- MAIN SOUNDNESS THEOREM FOR `fastCharge8Excludes`:
     Direct corollary of `fastCharge8Excludes_eq_axisChargeExcludes` + `axisChargeExcludes_sound`! -/
 theorem fastCharge8Excludes_sound (n target : Nat) (hn : 0 < n)
     (B W : Nat → Nat → Bool) (rB cB sB dB : Nat → Bool)

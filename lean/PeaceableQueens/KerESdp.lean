@@ -891,27 +891,4 @@ theorem orth_decomp_sqNorm_le (D m : Nat) (N_E : Nat → Nat → Int) (v p_s y :
   have hp_nn : 0 ≤ sqNorm D p_s := sqNorm_nonneg D p_s
   omega
 
-/-- **End-to-End Peaceable Queens Exclusion Theorem**:
-    Given ANY peaceable placement `(B, W)` on `n × n` (`0 < n`), if there exists a valid
-    `ker(E)` Cholesky certificate (for the line separation induced by `(B, W)`) whose
-    residual-padded upper bound is strictly less than `scale * T` (for `scale > 0`),
-    then `B` and `W` CANNOT both have at least `T` queens! -/
-theorem kerE_end_to_end_exclusion
-    (n T : Nat) (hn : 0 < n) (B W : Nat → Nat → Bool)
-    (hpeace : IsPeaceable n B W)
-    (p scale : Int) (hp0 : 0 ≤ p) (hp1 : p ≤ scale)
-    (hbound : ∀ rB cB sB dB, LineSeparation n B W rB cB sB dB →
-      p * (armyCount n W : Int) + (scale - p) * (armyCount n B : Int) < scale * (T : Int)) :
-    ¬ (armyCount n B ≥ T ∧ armyCount n W ≥ T) := by
-  intro ⟨hB, hW⟩
-  rcases peaceable_implies_line_separation n hn B W hpeace with ⟨rB, cB, sB, dB, hsep⟩
-  have hlt := hbound rB cB sB dB hsep
-  have hW_ge : p * (T : Int) ≤ p * (armyCount n W : Int) :=
-    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hW) hp0
-  have hB_ge : (scale - p) * (T : Int) ≤ (scale - p) * (armyCount n B : Int) :=
-    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hB) (by omega)
-  have hsum_ge : scale * (T : Int) = p * (T : Int) + (scale - p) * (T : Int) := by
-    rw [← Int.add_mul]; congr 1; omega
-  omega
-
 end PeaceableQueens

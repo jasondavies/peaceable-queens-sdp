@@ -123,6 +123,7 @@ def audit_archive(
         )
 
     wb = ca.WholeBoardH5(wb_lib, mode_119=mode_119, filter_rc=filter_rc)
+    n_classes_wb = wb.num_classes
     init_alive = wb.total_alive
     if expect_full_132:
         require(wb.num_classes == 132 and init_alive == 951866101, f"Full-132 orbit count mismatch: classes={wb.num_classes}, init={init_alive}")
@@ -419,9 +420,10 @@ def audit_archive(
     require(final_alive == 0, f"Incomplete proof! {final_alive:,d} canonical H5 orbits remain unproved!")
 
     dt_tot = time.perf_counter() - t0
+    is_full_132 = (filter_rc is None) and (not mode_119) and (n_classes_wb == 132) and (init_alive == 951866101)
     receipt = dict(
-        status="VERIFIED_ZERO_TRUST",
-        archive=str(path),
+        status="VERIFIED_ZERO_TRUST" if is_full_132 else "VERIFIED_PARTIAL_SLICE",
+        archive=path.name,
         sha256=arc["sha256"],
         compressed_bytes=arc["compressed_bytes"],
         base_tile_mode=base_tile_mode,
@@ -445,7 +447,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("archive", help="Path to .a49z archive to verify")
     p.add_argument("--threads", type=int, default=2, help="Parallel C++ Cholesky verification threads")
-    p.add_argument("--expect-full-132", action="store_true", help="Require full 132-class (951,866,101-orbit) whole-board scope")
+    p.add_argument("--expect-full-132", action="store_true", help="Require full 132-class (951,866,101-orbit) whole-board scope (now enabled by default)")
+    p.add_argument("--allow-partial", action="store_true", help="Allow verifying a partial class-slice archive (emits status VERIFIED_PARTIAL_SLICE)")
     p.add_argument("--expect-classes", nargs="*", default=None, help="Require exact canonical r,c class subset (e.g. --expect-classes 13,36 14,35)")
     p.add_argument("--receipt-out", default=None, help="Optional JSON receipt output path")
     args = p.parse_args()
@@ -455,10 +458,11 @@ def main():
         for s in args.expect_classes:
             r_s, c_s = s.split(",")
             exp_cls.append((int(r_s), int(c_s)))
+    expect_full = (exp_cls is None and not args.allow_partial) or args.expect_full_132
     res = audit_archive(
         pathlib.Path(args.archive),
         threads=args.threads,
-        expect_full_132=args.expect_full_132,
+        expect_full_132=expect_full,
         expect_classes=exp_cls,
     )
     if args.receipt_out:

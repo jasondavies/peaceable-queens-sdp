@@ -45,13 +45,16 @@ reusable quadratic polynomial over $H_5$ profiles. A base cover of
 $4{,}086{,}655$ certificates eliminates $945{,}730{,}268$ orbits; the
 remaining $374{,}509$ orbits are closed by $7$ exact dyadic
 population-constrained unary-transfer checks, $148{,}981$
-main-antidiagonal splits ($S_{48}=\pm1$), and $225{,}521$ recursive
-block-refinement trees using $2{,}922{,}103$ auxiliary $T_{19}$
-certificates and $18$ exact $64$-bit integer maximum-flow and
-Picard--Queyranne residual-cut leaves. The rank-charge inequality and the
-$T_{19}$ certificate and branching identities are machine-checked in
-Lean~4 without external axioms, and an explicit binary64 error analysis
-connects the C++ verifier's implemented allowances to the residual
+main-antidiagonal splits ($S_{48}=\pm1$, using $297{,}962$ pinned
+auxiliary $T_{19}$ certificates), and $225{,}521$ recursive
+block-refinement trees (using $2{,}624{,}141$ unique unpinned auxiliary
+$T_{19}$ certificates and $18$ exact $64$-bit integer maximum-flow and
+Picard--Queyranne residual-cut leaves; $2{,}922{,}103$ auxiliary
+certificates in total). The rank-charge inequality on both axes is
+machine-checked in Lean~4 without external axioms, together with the
+integer algebraic core of the $T_{19}$ tile and Cholesky residual
+identities; an explicit binary64 error analysis connects the C++
+verifier's implemented allowances to the real-valued residual
 hypotheses. An independent pure-CPU binary64 zero-trust replay of the
 $179.77\,\mathrm{GiB}$ archive verified all $132$ classes in
 $8\,\mathrm{h}\,36\,\mathrm{m}\,47\,\mathrm{s}$ on $16$ threads with zero
@@ -102,10 +105,11 @@ $a(n)<\lfloor 7n^2/48\rfloor$.
 The lower bounds in Section~\ref{sec:placements} and Appendix~\ref{app:lb}
 are elementary explicit placements verified directly for attacks. The
 analytic certificate identities and the one-dimensional rank-charge bound
-in Sections~\ref{sec:classes}--\ref{sec:coverage} are self-contained and
-also formalised in Lean~4. The upper bound $a(49)\le349$ is computer
-assisted; Section~\ref{sec:record} gives the complete audit record and
-instructions to replay the verification on CPU.
+in Sections~\ref{sec:classes}--\ref{sec:coverage} are self-contained;
+Lean~4 machine-checks the rank-charge bound on both axes and the integer
+algebraic core of the tiled certificate identities. The upper bound
+$a(49)\le349$ is computer assisted; Section~\ref{sec:record} gives the
+complete audit record and instructions to replay the verification on CPU.
 
 \section{Line colourings and lower-bound placements}\label{sec:placements}
 Index columns by $x$ and rows by $y$, starting at zero. The diagonals
@@ -146,8 +150,8 @@ $351$ black squares.
 A second, balanced $349$-queen placement on the $49\times49$ board is
 obtained from white lines $y\le22$, $x\in[0,11]\cup[25,36]$, $x+y\le47$,
 and $x-y\in[-15,1]\cup\{3\}\cup[18,48]$, which yields exactly $349$ white
-and $349$ black squares. The zero-trust verifier evaluates this board as
-a live positive control against every base certificate during replay.
+and $349$ black squares. The verifier evaluates this board as a
+regression sanity check on every base certificate during replay.
 
 \begin{figure}[ht]
 \centering
@@ -238,12 +242,12 @@ interior of the white lines.
 
 \begin{lemma}[One-dimensional rank-charge inequality]\label{lem:rankcharge}
 Consider an $n\times n$ line colouring with $u$ black rows and $k$ black
-columns satisfying $u+k\le n$. Put $T=n-u-k\ge0$, and write
+columns satisfying $u+k\le n$. Put $\delta=n-u-k\ge0$, and write
 $A_W=(n-u)(n-k)$ and $A_B=uk$ for the white and black candidate
 rectangle areas. For each black row, let $s$ count the white rows
 preceding it, and set
 \[
- G_R=\sum_{\text{black rows}}\min(s,\ n-u-s,\ k,\ T).
+ G_R=\sum_{\text{black rows}}\min(s,\ n-u-s,\ k,\ \delta).
 \]
 Define $G_C$ symmetrically with rows and columns interchanged. Then every
 peaceable placement with white and black army sizes $W,B$ compatible with
@@ -255,7 +259,7 @@ Moreover, on any contiguous block partition of widths $h_i$ with $u_i$
 black and $w_i=h_i-u_i$ white rows in block $i$, writing
 $b_i=\sum_{j<i}w_j$ and $a_i=\sum_{j>i}w_j$, we have
 \[
- G_R\ge \sum_i u_i\min(b_i,\ a_i,\ k,\ T),
+ G_R\ge \sum_i u_i\min(b_i,\ a_i,\ k,\ \delta),
 \]
 and analogously for $G_C$.
 \end{lemma}
@@ -265,16 +269,16 @@ $b_1<\dots<b_k$ the black column indices. For prefix length
 $j\in\{1,\dots,n-1\}$, let $E_j$ count white rows minus black columns in
 $\{0,\dots,j-1\}$. Pairing the length-$j$ sum diagonal with the
 complementary suffix sum diagonal of length $n-j$ shows that their
-white-minus-black candidate counts are $E_j$ and $T-E_j$. Ignoring
+white-minus-black candidate counts are $E_j$ and $\delta-E_j$. Ignoring
 difference diagonals, the maximum total occupancy $W+B$ on fixed axes is
 $A_W+D(b)$, where
 \[
- D(b)=\sum_{j=1}^{n-1}\operatorname{dist}(E_j,[0,T])
-     =\sum_{i=1}^k\bigl[(a_i-b_i)_++(b_i-a_{i+T})_+\bigr],
+ D(b)=\sum_{j=1}^{n-1}\operatorname{dist}(E_j,[0,\delta])
+     =\sum_{i=1}^k\bigl[(a_i-b_i)_++(b_i-a_{i+\delta})_+\bigr],
 \]
 with $z_+=\max(z,0)$, since $(-E_j)_+$ counts indices $i$ with
-$b_i<j\le a_i$ and $(E_j-T)_+$ counts indices $i$ with
-$a_{i+T}<j\le b_i$. Reflecting columns via
+$b_i<j\le a_i$ and $(E_j-\delta)_+$ counts indices $i$ with
+$a_{i+\delta}<j\le b_i$. Reflecting columns via
 $\bar b_i=n-1-b_{k+1-i}$ gives the difference-diagonal bound
 $W+B\le A_W+D(\bar b)$, so $2\min\{W,B\}\le A_W+(D(b)+D(\bar b))/2$.
 
@@ -285,17 +289,17 @@ the $k+1$ step vectors consisting of $t$ zeroes followed by $k-t$ copies
 of $n-k$. Since $D(b)+D(\bar b)$ is convex in $y$, its maximum over the
 polytope is attained at a step vector. At step $t$,
 \[
- D_t=\sum_{i\le t}x_i+\sum_{t<i\le k}(u-x_{i+T}),
+ D_t=\sum_{i\le t}x_i+\sum_{t<i\le k}(u-x_{i+\delta}),
 \]
 and reflection maps $t\mapsto k-t$. Because
-$D_{t+1}-D_t=x_{t+1}+x_{t+1+T}-u$ is nondecreasing in $t$, the symmetric
+$D_{t+1}-D_t=x_{t+1}+x_{t+1+\delta}-u$ is nondecreasing in $t$, the symmetric
 sum $D_t+D_{k-t}$ is maximised at $t=0$ or $t=k$, where
 \[
- D_0+D_k=uk-\sum_{i=1}^k(x_{i+T}-x_i)=A_B-G_R.
+ D_0+D_k=uk-\sum_{i=1}^k(x_{i+\delta}-x_i)=A_B-G_R.
 \]
 Each black row preceded by $s$ white rows is counted once in
-$x_{i+T}-x_i$ for each $i\in[1,k]$ with $i\le s<i+T$, hence contributes
-$\min(s,n-u-s,k,T)$ to $G_R$. Therefore
+$x_{i+\delta}-x_i$ for each $i\in[1,k]$ with $i\le s<i+\delta$, hence contributes
+$\min(s,n-u-s,k,\delta)$ to $G_R$. Therefore
 $4\min\{W,B\}\le 2A_W+A_B-G_R$. Transposing yields the same bound with
 $G_C$, proving \eqref{eq:rankcharge}. Finally, any black row inside block
 $i$ has at least $b_i$ white rows before it and at least $a_i$ white rows
@@ -307,12 +311,13 @@ target $350$, Lemma~\ref{lem:rankcharge} excludes any orbit with
 $2A_W+A_B-\text{cost}<1400$ on either axis, pruning $5{,}761{,}324$
 canonical orbits in under a second and leaving $946{,}104{,}777$ orbits
 to certify.
-Lemma~\ref{lem:rankcharge} and its block implementation are machine-checked
-in Lean~4 (\path{lean/PeaceableQueens/RankCharge.lean}).
+Lemma~\ref{lem:rankcharge} and its block pruning rule on both row and
+column axes are machine-checked in Lean~4
+(\path{lean/PeaceableQueens/RankCharge.lean}).
 
 \section{Tile-strengthened quadratic certificates on \texorpdfstring{$\ker E$}{ker E}}\label{sec:projection}
-Fix $p\in[0,1]$. If both colours have at least $T$ eligible squares
-then $pW+(1-p)B\ge T$. At a square $e=(x,y)$ write
+Fix $p\in[0,1]$. If both colours have at least $m_0$ eligible squares
+then $pW+(1-p)B\ge m_0$. At a square $e=(x,y)$ write
 $t_e(v)=(R_y,C_x,S_{x+y},D_{x-y})\in\{-1,1\}^4$. Its contribution to this
 weighted count is $g_p(t)=p\ind\{t=(+,+,+,+)\}+(1-p)\ind\{t=(-,-,-,-)\}$.
 Let $m(t)$ consist of the four coordinates and the six products of
@@ -411,12 +416,12 @@ $G_{16}$ of every surviving canonical orbit.
 
 \paragraph{Finding candidates.}
 Certificate search is entirely outside the trusted computing base. The
-production GPU generator (\texttt{compact\_gpu\_prover.py}) fits
-$(F_e,d,p)$ to batches of surviving orbits using batched L-BFGS on a
-log-sum-exp smoothing of the \emph{single-square} ($1\times1$) objective
-plus a trace-inverse barrier $+\mu\operatorname{tr}(G^{-1})$ evaluated
-via Schur complement, then quantises $F_e$ to $8$--$16$ bit
-delta-bitplane coefficients (with per-channel scales) before archiving.
+production GPU generator fits $(F_e,d,p)$ to batches of surviving orbits
+using batched L-BFGS on a log-sum-exp smoothing of the
+\emph{single-square} ($1\times1$) objective plus a trace-inverse barrier
+$+\mu\operatorname{tr}(G^{-1})$ evaluated via Schur complement, then
+quantises $F_e$ to $8$--$16$ bit delta-bitplane coefficients (with
+per-channel scales) before archiving.
 The $T_{19}$ tile bound \eqref{eq:tilemax} strengthens the resulting
 coefficients during evaluation and audit. During replay, the CPU verifier
 decodes the raw quantised numbers, takes the exact maxima in
@@ -495,13 +500,16 @@ the $25$ macro-blocks proves $\sum_e\sigma_e(v)\le C_{\mathrm{tr},\mathrm{pop}}(
 In the verifier (\path{verifier/audit_compact_proof.py} and
 \path{verifier/benchmark_step1.py}), a \texttt{pop0} record first audits
 the dyadic base certificate in single-square mode
-(\texttt{tile\_mode = 0}) to obtain the outward-rounded bound
-$U_{1\times1}(s(\mathbf{u}))$, then computes
-$C^*=\min\{C_{T_{19}},\,C_{T_{19},\mathrm{pop}}(\mathbf{u}),\,C_{\mathrm{tr},\mathrm{pop}}(\mathbf{u})\}$
-in exact $64$-bit integers (every intermediate value satisfies
-$|\sigma_e|\le41\Delta<3.5\times10^8$ and total sums stay below $10^{12}\ll2^{63}$),
-and subtracts $\max\bigl(0,\,\Delta^{-1}(C_{1\times1}-C^*)-10^{-7}\bigr)$
-from $U_{1\times1}(s(\mathbf{u}))$. Because $U_{1\times1}$ replaces
+(\texttt{tile\_mode = 0}) to obtain the error-bounded binary64 bound
+$U_{1\times1}(s(\mathbf{u}))$. It then computes
+\[
+ C^*=\min\bigl\{C_{T_{19}},\ C_{T_{19},\mathrm{pop}}(\mathbf{u}),\ C_{\mathrm{tr},\mathrm{pop}}(\mathbf{u})\bigr\}
+\]
+in exact $64$-bit integers (guarded explicitly against overflow at
+runtime, since $|\sigma_e|\le41\Delta<3.5\times10^8$ and total sums stay
+below $10^{12}\ll2^{63}$), and subtracts
+$\max\bigl(0,\,\Delta^{-1}(C_{1\times1}-C^*)-10^{-7}\bigr)$ from
+$U_{1\times1}(s(\mathbf{u}))$. Because $U_{1\times1}$ replaces
 $\sum_e\Delta^{-1}\sigma_e(v)$ by $\Delta^{-1}C_{1\times1}$ (with its
 own binary64 rounding allowance \texttt{c0\_fp\_err}) and the extra
 $10^{-7}$ deduction absorbs the binary64 conversion of
@@ -509,7 +517,7 @@ $\Delta^{-1}(C_{1\times1}-C^*)$ (rounding error $<10^{-11}$), the
 adjusted quantity remains a rigorous upper bound on
 $pW(v)+(1-p)B(v)$ for every colouring with $H_5$ population $\mathbf{u}$.
 
-\subsection{Outward-rounded binary64 verification and Lean~4 formalisation}
+\subsection{Error-bounded binary64 verification and Lean~4 formalisation}
 The inverse in Lemma~\ref{lem:project} is never formed explicitly. Write
 $u=(1,s\tr)\tr$ and collect the affine map $b(s)$ as $Du$. Let $L$ be a
 computed Cholesky factor and $Z$ a computed solution of $LZ=D$. Define
@@ -531,44 +539,60 @@ $1$-norm bounds the spectral norm of the symmetric matrix $R$.
 The C++17 verifier (\path{verifier/kere_tile_engine.cpp}) checks
 finiteness and magnitude bounds ($|F|\le4$, $|d|\le16$, $p\in[0,1]$,
 $|Z|\le10^6$), computes $c_0$ with Neumaier compensated summation,
-requires every Cholesky pivot to exceed $10^{-10}$, and adds explicit
-Higham binary64 error allowances to the residual norms and polynomial
-coefficients (for example $\gamma_{300}=4\cdot10^{-14}>300\epsilon/(1-300\epsilon)$
-for unit roundoff $\epsilon=2^{-53}$). It is compiled strictly with
+requires every Cholesky pivot to exceed $10^{-10}$, adds explicit
+a priori Higham binary64 error allowances to the residual norms and
+polynomial coefficients (for example
+$\gamma_{300}=4\cdot10^{-14}>300\epsilon/(1-300\epsilon)$ for unit
+roundoff $\epsilon=2^{-53}$), and steps the final constant term upward
+by one ulp with \texttt{std::nextafter}. It is compiled with
 \texttt{-O3 -march=native -ffp-contract=off -std=c++17} (no
 \texttt{-ffast-math}, no FMA contraction). An orbit is removed only when
 its padded quadratic bound is strictly below $350-10^{-6}$, leaving an
 additional $10^{-6}$ safety margin beyond all residual and rounding
-allowances. Furthermore, every base certificate is checked against the
-known $349$-queen board (quadratic bound $\ge349-10^{-7}$ on every base
-certificate, plus direct raw tile evaluation on the first $16$).
+allowances. As a regression sanity check, every base certificate is also
+evaluated at the balanced $349$-queen profile (confirming the quadratic
+bound is $\ge349-10^{-7}$, plus raw tile evaluation on the first $16$
+base certificates; auxiliary certificates are not checked against this
+point).
 
 Appendix~\ref{app:fp64} traces every implemented C++ binary64 allowance
 in \path{verifier/kere_tile_engine.cpp} and \path{verifier/whole_board_h5.cpp}
-directly to the hypotheses of \eqref{eq:cushion} and
-\path{kerE_t19_certificate_upper_bound} for every supported block
-partition $(H_r,H_c)$ of $49$.
+directly to the real-valued hypotheses of \eqref{eq:cushion} for every
+supported block partition $(H_r,H_c)$ of $49$.
 
-The Lean~4 development in \path{lean/PeaceableQueens/} (Lean~4
+The accompanying Lean~4 project in \path{lean/} (Lean~4
 \texttt{v4.34.0}, pure core with no Mathlib and no external axioms)
-provides machine-checked proofs of:
+machine-checks two specific layers of the argument:
 \begin{itemize}
- \item \path{RankChargeCore.lean}, \path{RankChargeProof.lean},
-       \path{RankCharge.lean}: Lemma~\ref{lem:rankcharge} and the exact
-       block-level pruning rule used in \path{whole_board_h5.cpp};
- \item \path{KerESdp.lean} and \path{KerET19.lean}: $1$D/$2$D disjoint
-       tile summation, palindromic $G_{16}$ invariance of $T_{19}$,
-       scaled-integer residual-verified Cholesky upper bounds for $T_{19}$
-       certificates (with optional $S_{48}=\pm1$ pinning), two-way
-       $S_{48}$ splitting, and exact child-count conservation under
-       recursive block splits.
+ \item \emph{End-to-end board theorems:} \path{Symmetry.lean} proves the
+       canonical $(r,c)$ triangle reduction, and
+       \path{RankChargeCore.lean}, \path{RankChargeProof.lean} and
+       \path{RankCharge.lean} prove Lemma~\ref{lem:rankcharge} together
+       with the exact block-level pruning rule on both row and column
+       axes (\path{axisChargeExcludes_sound} and
+       \path{colAxisChargeExcludes_sound}).
+ \item \emph{Integer algebraic core:} \path{KerESdp.lean} and
+       \path{KerET19.lean} verify over $\mathbb{Z}$ (without Mathlib or
+       $\mathbb{R}$) $1$D/$2$D disjoint tile summation, the palindromic
+       width symmetry \texttt{t19Widths (18 - t) = t19Widths t}, the
+       tile-strengthened quadratic majorant, the projection and
+       Cholesky-residual algebraic identities, and black-count
+       conservation for a single binary subblock split
+       (\path{countRange_subblock_split}).
 \end{itemize}
-The remaining trusted computing base of the upper bound consists of the
-C++17 binary64 arithmetic and rounding bounds, the C++ $G_{16}$ orbit
-enumerator and $64$-bit integer Dinic verifier, the Python audit driver
-\path{verifier/audit_compact_proof.py} (written with unconditional
-runtime guards and zero Python \texttt{assert} statements), \texttt{zstd},
-the C++ compiler and the host hardware.
+The real-valued Helmert basis and $\norm{y}_2^2\le292$ bound (proved in
+Section~\ref{sec:projection} and Appendix~\ref{app:fp64}), the $G_{16}$
+action on profiles, Lemma~\ref{lem:pop0} (\texttt{pop0}),
+Lemma~\ref{lem:flow} (integer flow and Picard--Queyranne cuts), the
+binary64 error bounds, and the C++/Python verifier code are not
+formalised in Lean~4. The trusted computing base for the upper bound
+therefore comprises the Python verifier modules
+(\path{audit_compact_proof.py}, \path{compact_archive.py},
+\path{gpu_tile_solver.py}, \path{benchmark_step1.py}), the three C++17
+libraries (\path{kere_tile_engine.cpp}, \path{whole_board_h5.cpp},
+\path{a49_exact_flow.cpp}), NumPy/BLAS, \texttt{zstd}, the C++ compiler,
+and the host CPU and OS (operating in standard IEEE-754
+round-to-nearest-even mode with subnormals enabled).
 
 \section{An integer test near equality}\label{sec:flow}
 The placement in Figure~\ref{fig:board} explains one difficulty with the
@@ -637,8 +661,8 @@ exhaustive elimination phases:
        every canonical $H_5$ orbit, pruning $5{,}761{,}324$ orbits and
        leaving $946{,}104{,}777$.
  \item \emph{Base $H_5$ $T_{19}$ SDP sweep:} Independently dequantise and
-       outward-round Cholesky-audit every base $H_5$ certificate in
-       C++, verify the $349$-board positive control, and sweep its
+       Cholesky-audit every base $H_5$ certificate in C++ with Higham
+       error bounds, run the $349$-board sanity check, and sweep its
        quadratic polynomial across all $16$ $G_{16}$-images of every
        surviving canonical orbit, marking an orbit dead only when some
        image is strictly below $350-10^{-6}$.
@@ -708,14 +732,17 @@ single compressed archive \path{a49_compact_proof.a49z} (schema
 format). Certificates were generated in parallel across NVIDIA A100, L4
 and RTX~4090 GPUs; $4{,}486{,}174$ raw base $H_5$ certificates were
 merged and set-cover pruned to $4{,}086{,}648$ base sweep certificates
-plus $7$ retained $16$-bit dyadic witnesses referenced by \texttt{pop0}
-records ($4{,}086{,}655$ base certificates total: $15{,}292$ at $8$-bit,
-$490{,}289$ at $10$-bit, $3{,}533{,}493$ at $12$-bit and $47{,}581$ at
-$16$-bit), together with $2{,}922{,}103$ kept auxiliary $T_{19}$
-certificates ($10$ at $8$-bit, $2{,}029{,}031$ at $10$-bit, $851{,}908$
-at $12$-bit and $41{,}154$ at $16$-bit) and $18$ exact integer
-Dinic/Picard--Queyranne leaf streams in the four tightest central classes
-$(24,25)$ ($9$), $(24,24)$ ($6$), $(23,25)$ ($2$) and $(23,24)$ ($1$).
+plus $7$ additional $16$-bit dyadic certificates retained because
+\texttt{pop0} records reference them (all $4{,}086{,}655$ base
+certificates are audited and swept in Stage~1, and those $7$ are also
+audited in single-square mode by their \texttt{pop0} records; by bit
+width, $15{,}292$ at $8$-bit, $490{,}289$ at $10$-bit, $3{,}533{,}493$ at
+$12$-bit and $47{,}581$ at $16$-bit), together with $2{,}922{,}103$ kept
+auxiliary $T_{19}$ certificates ($10$ at $8$-bit, $2{,}029{,}031$ at
+$10$-bit, $851{,}908$ at $12$-bit and $41{,}154$ at $16$-bit) and $18$
+exact integer Dinic/Picard--Queyranne leaf streams in the four tightest
+central classes $(24,25)$ ($9$), $(24,24)$ ($6$), $(23,25)$ ($2$) and
+$(23,24)$ ($1$).
 
 The standalone pure-CPU zero-trust audit ran from scratch on an AMD
 Ryzen~7 9700X (8 cores / 16 threads) with \texttt{g++ 13.3.0}
@@ -749,7 +776,7 @@ Stage-B endgame records verified (total) & $374{,}509$ \\
 Auxiliary $T_{19}$ certs ($297{,}962$ pinned, $2{,}624{,}141$ tree) & $2{,}922{,}103$ \\
 Exact 64-bit Dinic / PQ leaf streams verified & $18$ \\
 Final surviving canonical orbits & $0$ \\
-$349$-board positive control & Passed (all $4{,}086{,}655$ base certs) \\
+$349$-board sanity check & Passed (all $4{,}086{,}655$ base certs) \\
 \bottomrule
 \end{tabular}
 \caption{Complete whole-board zero-trust audit summary at target $350$.
@@ -764,7 +791,7 @@ Full SHA-256: \texttt{ce6037f9a8ea9f9498f7daa169eedf176a2ac822fd6b81c5bce8d8ebcc
 Replay phase (16 CPU threads, AMD Ryzen 7 9700X) & Wall time (s) & Share \\
 \midrule
 Streaming \texttt{zstd} load \& SHA-256 digest & $361.0$ & $1.2\%$ \\
-Outward-rounded Cholesky audit of $4{,}086{,}655$ base certs & $3{,}234.8$ & $10.4\%$ \\
+Error-bounded Cholesky audit of $4{,}086{,}655$ base certs & $3{,}234.8$ & $10.4\%$ \\
 Exact $G_{16}$ sweep across $946{,}104{,}777$ orbits & $24{,}991.7$ & $80.6\%$ \\
 Stage-B verification ($374{,}509$ records, $2{,}922{,}103$ aux, $18$ Dinic) & $2{,}408.0$ & $7.8\%$ \\
 Overhead (self-tests, bitmask init, cleanup) & $11.6$ & $<0.1\%$ \\
@@ -822,9 +849,9 @@ witnesses in the accompanying repository.
 \section{Explicit placements for \texorpdfstring{$1\le n\le48$}{1 <= n <= 48}}\label{app:lb}
 For $n=1$ and $n=2$ we have $\lfloor 7n^2/48\rfloor=0$. For each
 $3\le n\le48$, Table~\ref{tab:lb48} gives a line colouring in zero-based
-coordinates $(x,y)\in\{0,\dots,n-1\}^2$: a line is white if $y<r_0$,
-$x\in[0,c_1)\cup[c_2,c_3)$, $x+y<s_0$, or $x-y\in D_W$, and black
-otherwise. All-white and all-black squares are mutually non-attacking,
+coordinates $(x,y)\in\{0,\dots,n-1\}^2$: the white lines are rows
+$y<r_0$, columns $x\in[0,c_1)\cup[c_2,c_3)$, sum diagonals $x+y<s_0$,
+and difference diagonals $x-y\in D_W$, with all other lines black. All-white and all-black squares are mutually non-attacking,
 and column $W/B$ lists the exact counts (a single number when $W=B$),
 always satisfying $\min\{W,B\}\ge\lfloor 7n^2/48\rfloor$.
 
@@ -871,14 +898,16 @@ for every $3\le n\le48$ (verified directly by \texttt{verifier/verify\_lower\_bo
 This appendix shows how the IEEE-754 binary64 checks implemented in
 \path{verifier/kere_tile_engine.cpp} (\path{audit_and_contract}) and
 \path{verifier/whole_board_h5.cpp} establish every hypothesis of the
-exact residual bound \eqref{eq:cushion} (and its scaled-integer Lean~4
-counterpart \path{kerE_t19_certificate_upper_bound} in
-\path{lean/PeaceableQueens/KerET19.lean}) for \emph{every} supported
-block partition $(H_r,H_c)$ of $49$ with $K=k_r+k_c\le48$. Throughout,
-unit roundoff is $u=2^{-53}\approx1.1102\times10^{-16}$, compilation
-enforces round-to-nearest binary64 with \texttt{-ffp-contract=off} and
-no \texttt{-ffast-math}, and the standard Higham dot-product constant
-satisfies
+real-valued residual bound \eqref{eq:cushion} for \emph{every} supported
+block partition $(H_r,H_c)$ of $49$ with $K=k_r+k_c\le48$ (the Lean~4
+module \path{KerET19.lean} verifies the underlying algebraic identities
+over $\mathbb{Z}$; here we justify the real-valued Helmert decomposition
+and floating-point allowances directly). Throughout, unit roundoff is
+$u=2^{-53}\approx1.1102\times10^{-16}$; the bounds assume standard
+IEEE-754 round-to-nearest-even binary64 arithmetic with subnormals
+enabled (no flush-to-zero or denormals-are-zero mode; not queried at
+runtime) and compilation with \texttt{-ffp-contract=off} and no
+\texttt{-ffast-math}. The standard Higham dot-product constant satisfies
 \[
  \gamma_r=\frac{ru}{1-ru},\qquad
  \gamma_{49}\approx5.440\times10^{-15},\qquad

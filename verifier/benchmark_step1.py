@@ -186,9 +186,15 @@ def exact_t19_pop_unary_saving(
         sum_{e} score_e(v_e) == sum_{l} linear[l] * v_l + sum_{I,J} sum_{(a,b) in I x J} tilde_score_{a,b}(v).
       Each piece is bounded in exact 64-bit integer arithmetic at denominator DEN = 2^23!
     """
+    if not (0 <= int(p_num) <= DEN):
+        raise RuntimeError(f"exact_t19_pop_unary_saving: p_num={p_num} out of [0, {DEN}]")
+    if int(np.abs(field_int_den.astype(np.int64)).max()) > 10 * DEN:
+        raise RuntimeError("exact_t19_pop_unary_saving: field_int_den exceeds safe 64-bit integer range")
     score = -(field_int_den.astype(np.int64) @ MONOMIALS16)
     score[:, 0] += DEN - int(p_num)
     score[:, 15] += int(p_num)
+    if int(np.abs(score).max()) > 10**10:
+        raise RuntimeError("exact_t19_pop_unary_saving: score exceeds safe 64-bit integer range")
 
     # Raw c_1x1 and c_T19 in exact integers:
     if pin_s48 == 0:
@@ -233,6 +239,8 @@ def exact_t19_pop_unary_saving(
             local -= agg[indices] // (LINE_DEG[indices] + 1)
             sc_tr -= local[:, None] * sign
             np.add.at(linear, indices, local)
+        if int(np.abs(sc_tr).max()) > 10**11 or int(np.abs(linear).max()) > 10**13:
+            raise RuntimeError("exact_t19_pop_unary_saving: unary transfer exceeded safe 64-bit integer range")
 
     tabs_tr = _compute_all_t19_rc_tables(sc_tr, pin_s48)
 
