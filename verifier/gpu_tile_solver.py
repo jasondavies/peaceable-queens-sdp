@@ -115,20 +115,37 @@ def audit_cert(
 ):
     hr_a = np.asarray(Hr, dtype=np.int32)
     hc_a = np.asarray(Hc, dtype=np.int32)
-    K = len(Hr) + len(Hc)
-    F_c = np.ascontiguousarray(F_fp64, dtype=np.float64).ravel()
-    dt_c = np.ascontiguousarray(dt_fp64, dtype=np.float64).ravel()
+    if hr_a.ndim != 1 or hr_a.size < 1 or int(hr_a.min()) <= 0 or int(hr_a.sum()) != N:
+        raise ValueError(f"Invalid row partition Hr={Hr!r}: must be positive ints summing to {N}")
+    if hc_a.ndim != 1 or hc_a.size < 1 or int(hc_a.min()) <= 0 or int(hc_a.sum()) != N:
+        raise ValueError(f"Invalid col partition Hc={Hc!r}: must be positive ints summing to {N}")
+    if int(tile_mode) not in (0, 1):
+        raise ValueError(f"Invalid tile_mode={tile_mode!r}: expected 0 or 1")
+    if int(pin_s48) not in (-1, 0, 1):
+        raise ValueError(f"Invalid pin_s48={pin_s48!r}: expected -1, 0, or 1")
+    F_arr = np.asarray(F_fp64, dtype=np.float64)
+    if F_arr.shape != (NCELL, 10):
+        raise ValueError(f"Invalid certificate F shape {F_arr.shape}: expected ({NCELL}, 10)")
+    dt_arr = np.asarray(dt_fp64, dtype=np.float64)
+    if dt_arr.shape != (NDT,):
+        raise ValueError(f"Invalid certificate dt shape {dt_arr.shape}: expected ({NDT},)")
+    p_val = float(p_fp64)
+    if not np.isfinite(p_val):
+        raise ValueError(f"Invalid non-finite p={p_fp64!r}")
+    K = int(hr_a.size + hc_a.size)
+    F_c = np.ascontiguousarray(F_arr, dtype=np.float64).ravel()
+    dt_c = np.ascontiguousarray(dt_arr, dtype=np.float64).ravel()
     bc = ctypes.c_double()
     lv = np.empty(K, dtype=np.float64)
     qm = np.empty((K, K), dtype=np.float64)
     diag5 = np.empty(5, dtype=np.float64)
     rc = lib.a49_audit_cert(
-        len(Hr), hr_a.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
-        len(Hc), hc_a.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
+        int(hr_a.size), hr_a.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
+        int(hc_a.size), hc_a.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
         int(tile_mode), int(pin_s48),
         F_c.ctypes.data_as(ctypes.POINTER(ctypes.c_double)),
         dt_c.ctypes.data_as(ctypes.POINTER(ctypes.c_double)),
-        float(p_fp64),
+        p_val,
         ctypes.byref(bc),
         lv.ctypes.data_as(ctypes.POINTER(ctypes.c_double)),
         qm.ctypes.data_as(ctypes.POINTER(ctypes.c_double)),
@@ -325,6 +342,9 @@ def solve_profile_cpu_lbfgsb(
     for tau, mu, maxiter in stages:
         alpha = 0.25 * np.sqrt(tau)
 
+        _CHOL_FAIL_SENTINEL = 1e24
+        chol_failed = [False]
+
         def objective(step):
             params = (start + alpha * step) * _VAR_SCALE
             f_c = np.ascontiguousarray(params[:24010], dtype=np.float64)
@@ -352,11 +372,13 @@ def solve_profile_cpu_lbfgsb(
             qe[m_rc:, :m_rc] = tr.T
             qe[m_rc:, m_rc:] = matrix[np.ix_(s_keep_arr, s_keep_arr)]
 
+            chol_failed[0] = False
             try:
                 factor = cho_factor(qe, lower=True, check_finite=False)
             except np.linalg.LinAlgError:
+                chol_failed[0] = True
                 nrm = float(np.linalg.norm(step))
-                return 1e20, (step / max(nrm, 1e-12)) * 1e12
+                return _CHOL_FAIL_SENTINEL, (step / max(nrm, 1e-12)) * 1e12
 
             u0_sm = lib.a49_board_lse(
                 int(tile_mode), int(pin_s48),
@@ -404,12 +426,15 @@ def solve_profile_cpu_lbfgsb(
             return float(val), grad * (_VAR_SCALE * alpha)
 
         # Ensure initial point at new stage is strictly PD:
-        v0, _ = objective(np.zeros_like(start))
-        if v0 >= 1e24:
-            for bump in (0.02, 0.06, 0.2, 0.6):
+        objective(np.zeros_like(start))
+        if chol_failed[0]:
+            for bump in (0.02, 0.06, 0.2, 0.6, 2.0, 6.0, 20.0):
                 start[24010:-1] += bump / _VAR_SCALE[24010]
-                if objective(np.zeros_like(start))[0] < 1e24:
+                objective(np.zeros_like(start))
+                if not chol_failed[0]:
                     break
+            if chol_failed[0]:
+                raise RuntimeError("solve_profile_cpu_lbfgsb: failed to repair indefinite initial diagonal for Cholesky")
 
         lo = np.full(len(start), -np.inf)
         hi = np.full(len(start), np.inf)

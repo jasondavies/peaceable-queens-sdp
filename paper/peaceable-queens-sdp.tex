@@ -827,8 +827,8 @@ replay before automatic cleanup), an independent replay requires
 only Python~3 with NumPy, \texttt{g++}, and \texttt{zstd} (and Lean~4
 \texttt{v4.34.0} to re-check \path{lean/}):
 \begin{verbatim}
-  hf download jasondavies/peaceable-queens-sdp a49_compact_proof.a49z \
-      --revision v1 --local-dir .
+  hf download --repo-type dataset jasondavies/peaceable-queens-sdp \
+      a49_compact_proof.a49z --revision v1 --local-dir .
   ./verifier/build_and_selftest.sh
   (cd lean && lake build)
   OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u \

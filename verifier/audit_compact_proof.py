@@ -53,6 +53,10 @@ def validate_partition(H: tuple[int, ...]) -> tuple[int, ...]:
 
 def evaluate_349_board_on_cert(a49_lib, F_dq: np.ndarray, p_val: float, tile_mode: int = 0) -> float:
     """Verify certificate upper bound (under `tile_mode` in {0=1x1, 1=T19}) on the known 349-queen board is >= 349.0 - 1e-7."""
+    require(int(tile_mode) in (0, 1), f"Bad tile_mode={tile_mode!r}")
+    require(np.isfinite(p_val), f"Bad non-finite p_val={p_val!r}")
+    F_arr = np.asarray(F_dq, dtype=np.float64)
+    require(F_arr.shape == (2401, 10), f"Bad F_dq shape {F_arr.shape}, expected (2401, 10)")
     v = np.empty(292, dtype=np.float64)
     for y in range(49):
         v[y] = 1.0 if y < 23 else -1.0
@@ -64,7 +68,7 @@ def evaluate_349_board_on_cert(a49_lib, F_dq: np.ndarray, p_val: float, tile_mod
         ymx = 48 - d_i
         v[195 + d_i] = 1.0 if (ymx <= -18 or ymx == -3 or (-1 <= ymx <= 15)) else -1.0
 
-    f_c = np.ascontiguousarray(F_dq, dtype=np.float64)
+    f_c = np.ascontiguousarray(F_arr, dtype=np.float64)
     exact_u0 = gts.ctypes.c_double()
     null_p = gts.ctypes.POINTER(gts.ctypes.c_double)()
     a49_lib.a49_board_lse(
@@ -83,16 +87,18 @@ def evaluate_349_board_on_cert(a49_lib, F_dq: np.ndarray, p_val: float, tile_mod
     S_b = v[b1.LINES2401[:, 2]]
     D_b = v[b1.LINES2401[:, 3]]
     mon = np.column_stack((R_b, C_b, R_b * C_b, S_b, R_b * S_b, C_b * S_b, D_b, R_b * D_b, C_b * D_b, S_b * D_b))
-    return u0_sum + float((F_dq * mon).sum())
+    return u0_sum + float((F_arr * mon).sum())
 
 
 def audit_archive(
     path: pathlib.Path,
     threads: int = 2,
-    expect_full_132: bool = True,
+    expect_full_132: bool | None = None,
     expect_classes: list[tuple[int, int]] | None = None,
 ) -> dict:
     t0 = time.perf_counter()
+    if expect_full_132 is None:
+        expect_full_132 = expect_classes is None
     a49_lib = gts.load_a49_lib(rebuild=False)
     require(a49_lib.a49_self_test() == 0, "a49_self_test() failed")
     wb_lib = ca.load_wb_lib(rebuild=False)

@@ -26,6 +26,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
@@ -429,12 +430,17 @@ class WholeBoardH5:
         threads: int = 2,
         sync_cpu: bool = True,
     ) -> np.ndarray:
-        M = len(bc_arr)
+        bc_c = np.ascontiguousarray(bc_arr, dtype=np.float64)
+        require(bc_c.ndim == 1, f"Bad bc_arr shape {bc_c.shape}, expected 1D")
+        M = int(bc_c.shape[0])
         if M == 0:
             return np.zeros(0, dtype=np.int64)
-        bc_c = np.ascontiguousarray(bc_arr, dtype=np.float64)
-        lv_c = np.ascontiguousarray(lv_arr, dtype=np.float64).reshape(M, 10)
-        qm_c = np.ascontiguousarray(qm_arr, dtype=np.float64).reshape(M, 100)
+        lv_raw = np.asarray(lv_arr, dtype=np.float64)
+        qm_raw = np.asarray(qm_arr, dtype=np.float64)
+        require(lv_raw.shape == (M, 10), f"Bad lv_arr shape {lv_raw.shape}, expected ({M}, 10)")
+        require(qm_raw.shape in ((M, 100), (M, 10, 10)), f"Bad qm_arr shape {qm_raw.shape}, expected ({M}, 100) or ({M}, 10, 10)")
+        lv_c = np.ascontiguousarray(lv_raw, dtype=np.float64).reshape(M, 10)
+        qm_c = np.ascontiguousarray(qm_raw, dtype=np.float64).reshape(M, 100)
         kills = np.zeros(M, dtype=np.int64)
         if self.glib is not None and self.gptr.value:
             tot = int(self.glib.gpu_sweep_certs(
@@ -840,11 +846,121 @@ def expand_g16_alg_polys(bc: float, lv: np.ndarray, qm: np.ndarray) -> list[tupl
 
 VALID_QBITS = (7, 8, 9, 10, 11, 12, 16)
 
+_ARCHIVE_ENTRY_NAME_RE = re.compile(r"^[A-Za-z0-9_]+\.npy$")
+_COMPACT_ARCHIVE_ALLOWED_KEYS: frozenset[str] = frozenset(
+    {
+        "meta_utf8",
+        "endgame_utf8",
+        "dinic_offsets",
+        "dinic_flat",
+    }
+    | {
+        f"{prefix}{suffix}"
+        for prefix in ("base_", "aux_")
+        for suffix in ("order_qbits", "order_slot", "pin_s48")
+    }
+    | {
+        f"{prefix}q{qb}_{suffix}"
+        for prefix in ("base_", "aux_")
+        for qb in VALID_QBITS
+        for suffix in ("p", "scales_shuf", "dt_shuf", "dt_u16_shuf", "planes")
+    }
+    | {
+        f"{prefix}q{qb}_hi8"
+        for prefix in ("base_", "aux_")
+        for qb in (8, 10, 12, 16)
+    }
+    | {
+        f"{prefix}q10_lo2"
+        for prefix in ("base_", "aux_")
+    }
+    | {
+        f"{prefix}q12_lo4"
+        for prefix in ("base_", "aux_")
+    }
+    | {
+        f"{prefix}q16_lo8"
+        for prefix in ("base_", "aux_")
+    }
+)
+
+
+def _validate_archive_entry_name(fname: str, magic8: bytes) -> str:
+    require(
+        isinstance(fname, str)
+        and fname.isascii()
+        and ("/" not in fname)
+        and ("\\" not in fname)
+        and ("\x00" not in fname)
+        and (".." not in fname)
+        and bool(_ARCHIVE_ENTRY_NAME_RE.fullmatch(fname)),
+        f"Invalid archive entry name {fname!r}",
+    )
+    key = fname[:-4]
+    if magic8 == ARCHIVE_MAGIC:
+        require(key in _COMPACT_ARCHIVE_ALLOWED_KEYS, f"Unexpected archive entry {fname!r} for a49_compact_v1")
+    return key
+
+
+def _validate_order_and_buckets(
+    order_qbits: np.ndarray,
+    order_slot: np.ndarray,
+    pin_arr: np.ndarray,
+    bucket_sizes: dict[int, int],
+    prefix: str,
+) -> None:
+    require(
+        order_qbits.ndim == 1 and order_slot.ndim == 1 and pin_arr.ndim == 1,
+        f"Malformed {prefix} order metadata dimensions",
+    )
+    n_tot = int(order_qbits.shape[0])
+    require(
+        int(order_slot.shape[0]) == n_tot and int(pin_arr.shape[0]) == n_tot,
+        f"Mismatched {prefix} order metadata lengths: qbits={order_qbits.shape[0]}, slot={order_slot.shape[0]}, pin={pin_arr.shape[0]}",
+    )
+    if n_tot == 0:
+        return
+    require(
+        bool(np.all((pin_arr >= -1) & (pin_arr <= 1))),
+        f"Out-of-range {prefix}pin_s48 values",
+    )
+    total_checked = 0
+    for qb, nb in bucket_sizes.items():
+        mask = order_qbits == qb
+        cnt = int(mask.sum())
+        if cnt:
+            slots = order_slot[mask]
+            require(
+                bool(np.all((slots >= 0) & (slots < nb))),
+                f"Out-of-range {prefix}order_slot for q{qb}: need 0 <= slot < {nb}",
+            )
+            total_checked += cnt
+    require(
+        total_checked == n_tot,
+        f"{prefix}order_qbits references missing or unsupported qbits bucket(s) ({total_checked} != {n_tot})",
+    )
+
+
+def _validate_dinic_streams(offsets: np.ndarray, flat: np.ndarray) -> list[np.ndarray]:
+    require(offsets.ndim == 1 and flat.ndim == 1, f"Malformed dinic stream arrays: offsets={offsets.shape}, flat={flat.shape}")
+    require(offsets.size >= 1, "Empty dinic_offsets array")
+    require(np.issubdtype(offsets.dtype, np.integer), f"Non-integer dinic_offsets dtype {offsets.dtype}")
+    off64 = offsets.astype(np.int64, copy=False)
+    require(int(off64[0]) == 0, f"dinic_offsets[0]={off64[0]} != 0")
+    if off64.size > 1:
+        require(bool(np.all(off64[1:] >= off64[:-1])), "Non-monotonic dinic_offsets")
+    require(int(off64[-1]) <= int(flat.shape[0]), f"dinic_offsets end {off64[-1]} > flat len {flat.shape[0]}")
+    return [flat[int(off64[i]):int(off64[i + 1])].copy() for i in range(len(off64) - 1)]
+
 
 def dequantize_cert(F_q: np.ndarray, scales: np.ndarray, qbits: int) -> np.ndarray:
     require(qbits in VALID_QBITS, f"Unsupported qbits={qbits}")
+    F_q_arr = np.asarray(F_q)
+    scales_arr = np.asarray(scales)
+    require(F_q_arr.shape == (NCELL, 10), f"Invalid F_q shape {F_q_arr.shape}, expected ({NCELL}, 10)")
+    require(scales_arr.shape == (10,), f"Invalid scales shape {scales_arr.shape}, expected (10,)")
     qmax = float((1 << (qbits - 1)) - 1)
-    F = (F_q.astype(np.float64) / qmax) * scales.astype(np.float64)[None, :]
+    F = (F_q_arr.astype(np.float64) / qmax) * scales_arr.astype(np.float64)[None, :]
     return np.ascontiguousarray(F, dtype=np.float64)
 
 
@@ -946,12 +1062,15 @@ def _byte_shuffle(arr_u8_2d: np.ndarray) -> bytes:
 
 
 def _byte_unshuffle(buf: bytes, n_elem: int, elem_bytes: int) -> np.ndarray:
+    require(len(buf) == n_elem * elem_bytes, f"Byte-unshuffle size mismatch: got {len(buf)}, expected {n_elem * elem_bytes}")
     a = np.frombuffer(buf, dtype=np.uint8).reshape(elem_bytes, n_elem)
     return np.ascontiguousarray(a.T)
 
 
 def _byte_unshuffle_arr(arr_u8: np.ndarray, n_elem: int, elem_bytes: int) -> np.ndarray:
-    a = np.asarray(arr_u8, dtype=np.uint8).reshape(elem_bytes, n_elem)
+    arr = np.asarray(arr_u8, dtype=np.uint8)
+    require(arr.size == n_elem * elem_bytes, f"Byte-unshuffle array size mismatch: got {arr.size}, expected {n_elem * elem_bytes}")
+    a = arr.reshape(elem_bytes, n_elem)
     return np.ascontiguousarray(a.T)
 
 
@@ -1192,7 +1311,9 @@ def _unpack_cert_list_arrays_v2(
     order_qbits = arrays[f"{prefix}order_qbits"]
     order_slot = arrays[f"{prefix}order_slot"]
     pin_arr = arrays[f"{prefix}pin_s48"]
-    n_tot = len(order_qbits)
+    require(order_qbits.ndim == 1 and order_slot.ndim == 1 and pin_arr.ndim == 1, f"Malformed {prefix} order arrays")
+    n_tot = int(order_qbits.shape[0])
+    require(int(order_slot.shape[0]) == n_tot and int(pin_arr.shape[0]) == n_tot, f"Mismatched {prefix} order array lengths")
     if n_tot == 0:
         return []
     keep_list = keep_mask.tolist() if keep_mask is not None else None
@@ -1204,7 +1325,8 @@ def _unpack_cert_list_arrays_v2(
         if pk not in arrays:
             continue
         ps = arrays[pk]
-        nb = len(ps)
+        require(ps.ndim == 1 and ps.shape[0] > 0, f"Malformed {pk} shape {ps.shape}")
+        nb = int(ps.shape[0])
         scales = _byte_unshuffle(arrays[f"{prefix}q{qb}_scales_shuf"].tobytes(), nb * 10, 4).view(np.float32).reshape(nb, 10)
         u16_key = f"{prefix}q{qb}_dt_u16_shuf"
         if u16_key in arrays:
@@ -1220,6 +1342,11 @@ def _unpack_cert_list_arrays_v2(
             dts = _byte_unshuffle(arrays[f"{prefix}q{qb}_dt_shuf"].tobytes(), nb * NDT, 4).view(np.float32).reshape(nb, NDT)
 
         planes = arrays[f"{prefix}q{qb}_planes"]
+        exp_plane_bytes = (nb * 10 * NCELL + 7) // 8
+        require(
+            planes.dtype == np.uint8 and planes.shape == (qb, exp_plane_bytes),
+            f"Malformed {prefix}q{qb}_planes: got dtype={planes.dtype}, shape={planes.shape}, expected uint8 ({qb}, {exp_plane_bytes})",
+        )
         M_mod = 1 << qb
         half_mod = 1 << (qb - 1)
         mask_mod = M_mod - 1
@@ -1244,6 +1371,14 @@ def _unpack_cert_list_arrays_v2(
                 prev_F = ((prev_F + d[k] + half_mod) & mask_mod) - half_mod
                 F_ch[s0 + k] = prev_F.astype(F_ch.dtype)
         decoded_by_qb[qb] = (F_ch, scales, dts, ps)
+
+    _validate_order_and_buckets(
+        order_qbits,
+        order_slot,
+        pin_arr,
+        {qb: int(v[3].shape[0]) for qb, v in decoded_by_qb.items()},
+        prefix,
+    )
 
     out = []
     for i in range(n_tot):
@@ -1272,7 +1407,9 @@ def _unpack_cert_list_arrays(
     order_qbits = arrays[f"{prefix}order_qbits"]
     order_slot = arrays[f"{prefix}order_slot"]
     pin_arr = arrays[f"{prefix}pin_s48"]
-    n_tot = len(order_qbits)
+    require(order_qbits.ndim == 1 and order_slot.ndim == 1 and pin_arr.ndim == 1, f"Malformed {prefix} order arrays")
+    n_tot = int(order_qbits.shape[0])
+    require(int(order_slot.shape[0]) == n_tot and int(pin_arr.shape[0]) == n_tot, f"Mismatched {prefix} order array lengths")
     if n_tot == 0:
         return []
     keep_list = keep_mask.tolist() if keep_mask is not None else None
@@ -1283,13 +1420,18 @@ def _unpack_cert_list_arrays(
         if pk not in arrays:
             continue
         ps = arrays[pk]
-        nb = len(ps)
+        require(ps.ndim == 1 and ps.shape[0] > 0, f"Malformed {pk} shape {ps.shape}")
+        nb = int(ps.shape[0])
         scales = _byte_unshuffle(arrays[f"{prefix}q{qb}_scales_shuf"].tobytes(), nb * 10, 4).view(np.float32).reshape(nb, 10)
         dts = _byte_unshuffle(arrays[f"{prefix}q{qb}_dt_shuf"].tobytes(), nb * NDT, 4).view(np.float32).reshape(nb, NDT)
         CHUNK_NB = 2048
         if qb == 8:
             F_ch = np.empty((nb, 10, NCELL), dtype=np.int8)
             hi8_src = arrays[f"{prefix}q8_hi8"]
+            require(
+                hi8_src.dtype == np.uint8 and hi8_src.shape == (nb, 10, NCELL),
+                f"Malformed {prefix}q8_hi8: got dtype={hi8_src.dtype}, shape={hi8_src.shape}, expected uint8 ({nb}, 10, {NCELL})",
+            )
             for s0 in range(0, nb, CHUNK_NB):
                 s1 = min(nb, s0 + CHUNK_NB)
                 u8 = hi8_src[s0:s1].astype(np.int32)
@@ -1298,6 +1440,15 @@ def _unpack_cert_list_arrays(
             F_ch = np.empty((nb, 10, NCELL), dtype=np.int16)
             hi8_src = arrays[f"{prefix}q10_hi8"]
             p2_src = arrays[f"{prefix}q10_lo2"]
+            exp_lo2 = (nb * 10 * NCELL + 3) // 4
+            require(
+                hi8_src.dtype == np.uint8 and hi8_src.shape == (nb, 10, NCELL),
+                f"Malformed {prefix}q10_hi8: got dtype={hi8_src.dtype}, shape={hi8_src.shape}",
+            )
+            require(
+                p2_src.dtype == np.uint8 and p2_src.shape == (exp_lo2,),
+                f"Malformed {prefix}q10_lo2: got dtype={p2_src.dtype}, shape={p2_src.shape}, expected ({exp_lo2},)",
+            )
             for s0 in range(0, nb, CHUNK_NB):
                 s1 = min(nb, s0 + CHUNK_NB)
                 n_el = (s1 - s0) * 10 * NCELL
@@ -1311,6 +1462,15 @@ def _unpack_cert_list_arrays(
             F_ch = np.empty((nb, 10, NCELL), dtype=np.int16)
             hi8_src = arrays[f"{prefix}q12_hi8"]
             p4_src = arrays[f"{prefix}q12_lo4"]
+            exp_lo4 = (nb * 10 * NCELL + 1) // 2
+            require(
+                hi8_src.dtype == np.uint8 and hi8_src.shape == (nb, 10, NCELL),
+                f"Malformed {prefix}q12_hi8: got dtype={hi8_src.dtype}, shape={hi8_src.shape}",
+            )
+            require(
+                p4_src.dtype == np.uint8 and p4_src.shape == (exp_lo4,),
+                f"Malformed {prefix}q12_lo4: got dtype={p4_src.dtype}, shape={p4_src.shape}, expected ({exp_lo4},)",
+            )
             for s0 in range(0, nb, CHUNK_NB):
                 s1 = min(nb, s0 + CHUNK_NB)
                 n_el = (s1 - s0) * 10 * NCELL
@@ -1324,11 +1484,27 @@ def _unpack_cert_list_arrays(
             F_ch = np.empty((nb, 10, NCELL), dtype=np.int16)
             hi8_src = arrays[f"{prefix}q16_hi8"]
             lo8_src = arrays[f"{prefix}q16_lo8"]
+            require(
+                hi8_src.dtype == np.uint8 and hi8_src.shape == (nb, 10, NCELL),
+                f"Malformed {prefix}q16_hi8: got dtype={hi8_src.dtype}, shape={hi8_src.shape}",
+            )
+            require(
+                lo8_src.dtype == np.uint8 and lo8_src.shape == (nb, 10, NCELL),
+                f"Malformed {prefix}q16_lo8: got dtype={lo8_src.dtype}, shape={lo8_src.shape}",
+            )
             for s0 in range(0, nb, CHUNK_NB):
                 s1 = min(nb, s0 + CHUNK_NB)
                 u = (hi8_src[s0:s1].astype(np.int32) << 8) | lo8_src[s0:s1].astype(np.int32)
                 F_ch[s0:s1] = ((u >> 1) ^ -(u & 1)).astype(np.int16)
         decoded_by_qb[qb] = (F_ch, scales, dts, ps)
+
+    _validate_order_and_buckets(
+        order_qbits,
+        order_slot,
+        pin_arr,
+        {qb: int(v[3].shape[0]) for qb, v in decoded_by_qb.items()},
+        prefix,
+    )
 
     out = []
     for i in range(n_tot):
@@ -1461,6 +1637,16 @@ def _stream_load_compressed_npz(
     if expected_sha256 is not None:
         require(sha == expected_sha256, f"Shard SHA-256 mismatch for {src_path}: got {sha}, expected {expected_sha256}")
 
+    def _load_validated_zip(fileobj) -> dict[str, np.ndarray]:
+        out_arrs: dict[str, np.ndarray] = {}
+        with zipfile.ZipFile(fileobj, "r") as zf:
+            for info in zf.infolist():
+                key = _validate_archive_entry_name(info.filename, hdr[:8])
+                require(key not in out_arrs, f"Duplicate archive entry {info.filename!r}")
+                with zf.open(info, "r") as ef:
+                    out_arrs[key] = np.load(ef, allow_pickle=False)
+        return out_arrs
+
     if codec == "zstd":
         zstd_bin = shutil.which("zstd")
         require(bool(zstd_bin), "Compressed with zstd, but `zstd` binary not found on PATH")
@@ -1468,14 +1654,12 @@ def _stream_load_compressed_npz(
             in_f.seek(16)
             subprocess.run([zstd_bin, "-d", "-q", "-c"], stdin=in_f, stdout=raw_tf, check=True)
             raw_tf.seek(0)
-            with np.load(raw_tf, allow_pickle=False) as z:
-                arrays = {k: z[k] for k in z.files}
+            arrays = _load_validated_zip(raw_tf)
         return arrays, comp_sz, sha
 
     blob = src_path.read_bytes()
     raw_bytes = _decompress_bytes(blob[16:], codec)
-    with np.load(io.BytesIO(raw_bytes), allow_pickle=False) as z:
-        arrays = {k: z[k] for k in z.files}
+    arrays = _load_validated_zip(io.BytesIO(raw_bytes))
     return arrays, comp_sz, sha
 
 
@@ -1609,7 +1793,7 @@ def load_compact_archive(path: pathlib.Path) -> dict:
 
     offsets = arrays["dinic_offsets"]
     flat = arrays["dinic_flat"]
-    dinic_streams = [flat[int(offsets[i]):int(offsets[i + 1])].copy() for i in range(len(offsets) - 1)]
+    dinic_streams = _validate_dinic_streams(offsets, flat)
 
     return dict(
         meta=meta,
@@ -2346,7 +2530,7 @@ def _stream_load_archive_entries(
         stdout=subprocess.PIPE,
         stderr=err_tf,
     )
-    assert proc.stdin is not None and proc.stdout is not None
+    require(proc.stdin is not None and proc.stdout is not None, "Failed to open zstd pipes")
 
     def _feed_and_hash() -> None:
         h = hashlib.sha256()
@@ -2381,6 +2565,7 @@ def _stream_load_archive_entries(
     shm_bytes = 0
     nvme_bytes = 0
     ram_bytes = 0
+    entry_idx = 0
     try:
         reader = _ExactStreamReader(proc.stdout)
         while True:
@@ -2392,6 +2577,8 @@ def _stream_load_archive_entries(
             _, flags, comp_method, _, _, crc_hdr, csz_hdr, usz_hdr, fn_len, ex_len = struct.unpack("<HHHHHLLLHH", lfh)
             require(comp_method == zipfile.ZIP_STORED, f"Expected ZIP_STORED in archive, got method={comp_method}")
             fname = reader.read_exact(fn_len).decode("utf-8")
+            key = _validate_archive_entry_name(fname, magic8)
+            require(key not in arrays, f"Duplicate archive entry {fname!r}")
             extra = reader.read_exact(ex_len)
 
             has_zip64_extra = False
@@ -2419,7 +2606,9 @@ def _stream_load_archive_entries(
             shape, fortran_order, dtype, raw_hdr = _read_npy_header_from_stream(reader)
             n_elem = 1
             for dim in shape:
-                n_elem *= int(dim)
+                d_int = int(dim)
+                require(d_int >= 0, f"Negative array dimension {d_int} in {fname!r}")
+                n_elem *= d_int
             payload_bytes = n_elem * dtype.itemsize
             total_entry_bytes = len(raw_hdr) + payload_bytes
             if not use_dd:
@@ -2429,13 +2618,15 @@ def _stream_load_archive_entries(
                 )
 
             crc = zlib.crc32(raw_hdr, 0) & 0xFFFFFFFF
-            key = fname[:-4] if fname.endswith(".npy") else fname
             is_plane_entry = key.endswith(_MEMMAP_ENTRY_SUFFIXES)
             use_memmap = is_plane_entry and payload_bytes > memmap_thresh
+            cur_entry_idx = entry_idx
+            entry_idx += 1
 
             if use_memmap and key.endswith("_planes") and len(shape) == 2 and (not fortran_order) and dtype == np.dtype(np.uint8):
                 # Split 2D `(qb, plane_bytes)` bitplanes into `qb` independent 1D memmaps so `/dev/shm` + NVMe bin-pack with zero fragmentation!
                 n_planes, row_bytes = int(shape[0]), int(shape[1])
+                require(0 <= n_planes <= 16, f"Invalid bitplane count {n_planes} in {fname!r}")
                 plane_mmaps: list[np.memmap] = []
                 for p_i in range(n_planes):
                     target_dir = nvme_dir
@@ -2452,9 +2643,10 @@ def _stream_load_archive_entries(
                             nvme_free >= row_bytes + 4 * (1024 ** 3),
                             f"Insufficient free space in {nvme_dir} for {key}[{p_i}]: need {row_bytes/(1024**3):.2f} GiB + 4 GiB headroom, have {nvme_free/(1024**3):.2f} GiB",
                         )
-                    raw_path = target_dir / f"{key}_p{p_i:02d}.bin"
+                    raw_path = target_dir / f"entry_{cur_entry_idx:04d}_p{p_i:02d}.bin"
+                    require(raw_path.resolve().parent == target_dir.resolve(), f"Scratch path escaped {target_dir}")
                     rem = row_bytes
-                    with raw_path.open("wb", buffering=4 * 1024 * 1024) as dst_f:
+                    with raw_path.open("xb", buffering=4 * 1024 * 1024) as dst_f:
                         while rem > 0:
                             chunk = reader.read_chunk(min(rem, _STREAM_IO_CHUNK))
                             if not chunk:
@@ -2483,9 +2675,10 @@ def _stream_load_archive_entries(
                         nvme_free >= payload_bytes + 8 * (1024 ** 3),
                         f"Insufficient free space in {nvme_dir} for {key}: need {payload_bytes/(1024**3):.2f} GiB + 8 GiB headroom, have {nvme_free/(1024**3):.2f} GiB",
                     )
-                raw_path = target_dir / f"{key}.bin"
+                raw_path = target_dir / f"entry_{cur_entry_idx:04d}.bin"
+                require(raw_path.resolve().parent == target_dir.resolve(), f"Scratch path escaped {target_dir}")
                 rem = payload_bytes
-                with raw_path.open("wb", buffering=4 * 1024 * 1024) as dst_f:
+                with raw_path.open("xb", buffering=4 * 1024 * 1024) as dst_f:
                     while rem > 0:
                         chunk = reader.read_chunk(min(rem, _STREAM_IO_CHUNK))
                         if not chunk:
@@ -2595,12 +2788,30 @@ class _LazyBucketV2:
         ps: np.ndarray,
         cache_chunks: int = 16,
     ):
+        require(qb in VALID_QBITS, f"Unsupported v2 bucket qbits={qb}")
+        require(ps.ndim == 1 and ps.shape[0] > 0, f"Malformed v2 q{qb} ps shape {ps.shape}")
+        nb = int(ps.shape[0])
+        require(scales.shape == (nb, 10), f"Malformed v2 q{qb} scales shape {scales.shape}, expected ({nb}, 10)")
+        require(dts.shape == (nb, NDT), f"Malformed v2 q{qb} dts shape {dts.shape}, expected ({nb}, {NDT})")
+        exp_plane_bytes = (nb * 10 * NCELL + 7) // 8
+        if isinstance(planes, list):
+            require(len(planes) == qb, f"Malformed v2 q{qb} planes list len {len(planes)}, expected {qb}")
+            for p_i, pl in enumerate(planes):
+                require(
+                    pl.dtype == np.uint8 and pl.shape == (exp_plane_bytes,),
+                    f"Malformed v2 q{qb} plane[{p_i}]: dtype={pl.dtype}, shape={pl.shape}, expected uint8 ({exp_plane_bytes},)",
+                )
+        else:
+            require(
+                planes.dtype == np.uint8 and planes.shape == (qb, exp_plane_bytes),
+                f"Malformed v2 q{qb} planes: dtype={planes.dtype}, shape={planes.shape}, expected uint8 ({qb}, {exp_plane_bytes})",
+            )
         self.qb = qb
         self.planes = planes
         self.scales = scales
         self.dts = dts
         self.ps = ps
-        self.nb = len(ps)
+        self.nb = nb
         self.out_dtype = np.int8 if qb <= 8 else np.int16
         self.half_mod = 1 << (qb - 1)
         self.mask_mod = (1 << qb) - 1
@@ -2677,13 +2888,41 @@ class _LazyBucketV1:
         ps: np.ndarray,
         cache_chunks: int = 16,
     ):
+        require(qb in (8, 10, 12, 16), f"Unsupported v1 bucket qbits={qb}")
+        require(ps.ndim == 1 and ps.shape[0] > 0, f"Malformed v1 q{qb} ps shape {ps.shape}")
+        nb = int(ps.shape[0])
+        require(scales.shape == (nb, 10), f"Malformed v1 q{qb} scales shape {scales.shape}, expected ({nb}, 10)")
+        require(dts.shape == (nb, NDT), f"Malformed v1 q{qb} dts shape {dts.shape}, expected ({nb}, {NDT})")
+        require(
+            hi8.dtype == np.uint8 and hi8.shape == (nb, 10, NCELL),
+            f"Malformed v1 q{qb} hi8: dtype={hi8.dtype}, shape={hi8.shape}, expected uint8 ({nb}, 10, {NCELL})",
+        )
+        if qb == 8:
+            require(lo is None, "v1 q8 bucket must not provide lo array")
+        elif qb == 10:
+            exp_lo2 = (nb * 10 * NCELL + 3) // 4
+            require(
+                lo is not None and lo.dtype == np.uint8 and lo.shape == (exp_lo2,),
+                f"Malformed v1 q10 lo2: expected uint8 ({exp_lo2},)",
+            )
+        elif qb == 12:
+            exp_lo4 = (nb * 10 * NCELL + 1) // 2
+            require(
+                lo is not None and lo.dtype == np.uint8 and lo.shape == (exp_lo4,),
+                f"Malformed v1 q12 lo4: expected uint8 ({exp_lo4},)",
+            )
+        else:
+            require(
+                lo is not None and lo.dtype == np.uint8 and lo.shape == (nb, 10, NCELL),
+                f"Malformed v1 q16 lo8: expected uint8 ({nb}, 10, {NCELL})",
+            )
         self.qb = qb
         self.hi8 = hi8
         self.lo = lo
         self.scales = scales
         self.dts = dts
         self.ps = ps
-        self.nb = len(ps)
+        self.nb = nb
         self.cache_chunks = max(2, int(cache_chunks))
         self.lock = threading.Lock()
         self._cache: OrderedDict[int, np.ndarray] = OrderedDict()
@@ -2696,7 +2935,7 @@ class _LazyBucketV1:
             u8 = self.hi8[s0:s1].astype(np.int32)
             return ((u8 >> 1) ^ -(u8 & 1)).astype(np.int8)
         if self.qb == 10:
-            assert self.lo is not None
+            require(self.lo is not None, "Missing q10 lo2 array")
             n_el = csz * 10 * NCELL
             p_s0 = (s0 * 10 * NCELL) // 4
             p_s1 = p_s0 + (n_el + 3) // 4
@@ -2705,7 +2944,7 @@ class _LazyBucketV1:
             u = (self.hi8[s0:s1].astype(np.int32).ravel() << 2) | lo2
             return ((u >> 1) ^ -(u & 1)).astype(np.int16).reshape(csz, 10, NCELL)
         if self.qb == 12:
-            assert self.lo is not None
+            require(self.lo is not None, "Missing q12 lo4 array")
             n_el = csz * 10 * NCELL
             p_s0 = (s0 * 10 * NCELL) // 2
             p_s1 = p_s0 + (n_el + 1) // 2
@@ -2713,7 +2952,7 @@ class _LazyBucketV1:
             lo4 = np.column_stack((p4 & 15, (p4 >> 4) & 15)).ravel()[:n_el].astype(np.int32)
             u = (self.hi8[s0:s1].astype(np.int32).ravel() << 4) | lo4
             return ((u >> 1) ^ -(u & 1)).astype(np.int16).reshape(csz, 10, NCELL)
-        assert self.lo is not None
+        require(self.lo is not None, "Missing q16 lo8 array")
         u = (self.hi8[s0:s1].astype(np.int32) << 8) | self.lo[s0:s1].astype(np.int32)
         return ((u >> 1) ^ -(u & 1)).astype(np.int16)
 
@@ -2748,7 +2987,15 @@ class LazyCertSequence(Sequence):
         self._order_qbits = arrays.pop(f"{prefix}order_qbits")
         self._order_slot = arrays.pop(f"{prefix}order_slot")
         self._pin_s48 = arrays.pop(f"{prefix}pin_s48")
-        self._n_tot = len(self._order_qbits)
+        require(
+            self._order_qbits.ndim == 1 and self._order_slot.ndim == 1 and self._pin_s48.ndim == 1,
+            f"Malformed {prefix} order metadata dimensions",
+        )
+        self._n_tot = int(self._order_qbits.shape[0])
+        require(
+            int(self._order_slot.shape[0]) == self._n_tot and int(self._pin_s48.shape[0]) == self._n_tot,
+            f"Mismatched {prefix} order metadata lengths",
+        )
         self._buckets: dict[int, _LazyBucketV2 | _LazyBucketV1] = {}
 
         if self._n_tot == 0:
@@ -2760,7 +3007,8 @@ class LazyCertSequence(Sequence):
                 if pk not in arrays:
                     continue
                 ps = arrays.pop(pk)
-                nb = len(ps)
+                require(ps.ndim == 1 and ps.shape[0] > 0, f"Malformed {pk} shape {ps.shape}")
+                nb = int(ps.shape[0])
                 sc_shuf = arrays.pop(f"{prefix}q{qb}_scales_shuf")
                 scales = _byte_unshuffle_arr(sc_shuf, nb * 10, 4).view(np.float32).reshape(nb, 10)
                 del sc_shuf
@@ -2787,7 +3035,8 @@ class LazyCertSequence(Sequence):
                 if pk not in arrays:
                     continue
                 ps = arrays.pop(pk)
-                nb = len(ps)
+                require(ps.ndim == 1 and ps.shape[0] > 0, f"Malformed {pk} shape {ps.shape}")
+                nb = int(ps.shape[0])
                 sc_shuf = arrays.pop(f"{prefix}q{qb}_scales_shuf")
                 scales = _byte_unshuffle_arr(sc_shuf, nb * 10, 4).view(np.float32).reshape(nb, 10)
                 del sc_shuf
@@ -2803,6 +3052,14 @@ class LazyCertSequence(Sequence):
                 elif qb == 16:
                     lo = arrays.pop(f"{prefix}q16_lo8")
                 self._buckets[qb] = _LazyBucketV1(qb, hi8, lo, scales, dts, ps, cache_chunks=cache_chunks)
+
+        _validate_order_and_buckets(
+            self._order_qbits,
+            self._order_slot,
+            self._pin_s48,
+            {qb: b.nb for qb, b in self._buckets.items()},
+            prefix,
+        )
 
     def __len__(self) -> int:
         return self._n_tot
@@ -2841,11 +3098,12 @@ def _load_compact_archive_streaming(path: pathlib.Path) -> dict:
     endgame_records = json.loads(arrays.pop("endgame_utf8").tobytes().decode("utf-8"))
     offsets = arrays.pop("dinic_offsets")
     flat = arrays.pop("dinic_flat")
-    dinic_streams = [flat[int(offsets[i]):int(offsets[i + 1])].copy() for i in range(len(offsets) - 1)]
+    dinic_streams = _validate_dinic_streams(offsets, flat)
     del offsets, flat
 
     base_certs = LazyCertSequence(arrays, "base_", coeff_codec, owner=owner, cache_chunks=16)
     aux_certs = LazyCertSequence(arrays, "aux_", coeff_codec, owner=owner, cache_chunks=16)
+    require(len(arrays) == 0, f"Unexpected unused archive entries: {sorted(arrays.keys())}")
     del arrays
     gc.collect()
 
