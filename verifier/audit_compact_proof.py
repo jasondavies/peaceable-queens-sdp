@@ -89,7 +89,7 @@ def evaluate_349_board_on_cert(a49_lib, F_dq: np.ndarray, p_val: float, tile_mod
 def audit_archive(
     path: pathlib.Path,
     threads: int = 2,
-    expect_full_132: bool = False,
+    expect_full_132: bool = True,
     expect_classes: list[tuple[int, int]] | None = None,
 ) -> dict:
     t0 = time.perf_counter()
@@ -439,7 +439,8 @@ def audit_archive(
         audit_sec=round(dt_tot, 2),
     )
     print(f"  [2/3] Verified {len(endgame_records):,d} Stage-B endgame records & {len(seen_aux_keys):,d} aux certs.", flush=True)
-    print(f"  [3/3] ZERO-TRUST AUDIT PASSED in {dt_tot:.2f}s (0 / {init_alive:,d} orbits alive; 349-board positive control OK)!", flush=True)
+    tag = "ZERO-TRUST AUDIT PASSED" if is_full_132 else "PARTIAL SLICE AUDIT PASSED"
+    print(f"  [3/3] {tag} in {dt_tot:.2f}s (0 / {init_alive:,d} orbits alive; 349-board sanity check OK)!", flush=True)
     return receipt
 
 

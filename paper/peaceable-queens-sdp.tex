@@ -508,9 +508,10 @@ $U_{1\times1}(s(\mathbf{u}))$. It then computes
 \[
  C^*=\min\bigl\{C_{T_{19}},\ C_{T_{19},\mathrm{pop}}(\mathbf{u}),\ C_{\mathrm{tr},\mathrm{pop}}(\mathbf{u})\bigr\}
 \]
-in exact $64$-bit integers (guarded explicitly against overflow at
-runtime, since $|\sigma_e|\le41\Delta<3.5\times10^8$ and total sums stay
-below $10^{12}\ll2^{63}$), and subtracts
+in exact $64$-bit integers (guarded explicitly at runtime against
+overflow: $|\sigma_e|\le10^{10}$, $|\tilde{\sigma}_e|\le10^{11}$,
+$|L_\ell|\le10^{13}$, keeping every intermediate sum well below $2^{63}$),
+and subtracts
 $\max\bigl(0,\,\Delta^{-1}(C_{1\times1}-C^*)-10^{-7}\bigr)$ from
 $U_{1\times1}(s(\mathbf{u}))$. Because $U_{1\times1}$ replaces
 $\sum_e\Delta^{-1}\sigma_e(v)$ by $\Delta^{-1}C_{1\times1}$ (with its

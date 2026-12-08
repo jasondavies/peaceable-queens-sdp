@@ -1,17 +1,14 @@
 /-
   PeaceableQueens/Certificate.lean
-  Formalizes the 16-state primal LP certificate (`audit_and_contract_batch_rect` +
-  `Cert::eval_capped` in `campaign49_engine.cpp:923-975`), including:
-    1. 16-state pointwise dominance + `|f| ≤ aSD` flow cancellation on `{-1, +1}^4`,
-    2. Discrete Abel summation-by-parts (`F(w)` prefix-TV bound),
-    3. `O(k)` sorted greedy knapsack soundness (`cap_r`, `cap_c` in Path-2 `MaskState`).
+  Formalizes the 16-state pointwise majorant helpers (`pm1`, `cellTarget`, `poly11`)
+  and auxiliary sorted-prefix / bilinear lemmas over `Int`.
 -/
 import PeaceableQueens.Basic
 
 namespace PeaceableQueens
 
 /-- Map `Bool` line color (`true` = Black `-1`, `false` = White `+1`) to `{-1, +1} ⊂ Int`,
-    matching `W16 = (+1,+1,+1,+1)` and `B16 = (-1,-1,-1,-1)` in `campaign49_driver.py:61-64`. -/
+    matching `W16 = (+1,+1,+1,+1)` and `B16 = (-1,-1,-1,-1)`. -/
 def pm1 (isBlack : Bool) : Int :=
   if isBlack then -1 else 1
 
@@ -385,8 +382,7 @@ theorem sortedDesc_sortDesc : ∀ (l : List (Int × Int)), SortedDesc (sortDesc 
   | [] => SortedDesc.nil
   | x :: xs => sortedDesc_insertDesc x (sortDesc xs) (sortedDesc_sortDesc xs)
 
-/-- Exact integer / fixed-point evaluation of a precontracted `kr × kc` LP certificate
-    (`Cert::eval_capped` in `campaign49_engine.cpp:924-975`).
+/-- Exact integer evaluation of a precontracted `kr × kc` bilinear bound.
     When inputs `(rm, cm, flr, flc, cap_r, cap_c)` are scaled by `S_in` and certificate coefficients
     are scaled by `S_cert` (with `c0`, `s0`, `d0` scaled by `S_cert * S_in`, `cR, cC, sR, sC, dR, dC, Vr, Vc`
     scaled by `S_cert`, and `cRC` unscaled or pre-divided — or all integer with `S_cert = S_in = 1`),

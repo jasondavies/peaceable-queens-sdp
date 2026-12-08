@@ -16,7 +16,7 @@ structure Block where
 
 abbrev Axis := List Block
 
-/-- Auxiliary loop for `charge` (`campaign49_engine.cpp:241-250`). -/
+/-- Auxiliary loop for `charge` (matching `axis_charge_excludes_h5` in `verifier/whole_board_h5.cpp`). -/
 def chargeAux : Axis → Int → Int → Int → Int → Int → Int
   | [], _, cost, _, _, _ => cost
   | b :: rest, before, cost, own, other, n =>
@@ -27,13 +27,13 @@ def chargeAux : Axis → Int → Int → Int → Int → Int → Int
     let step : Int := u * min4 before after other (n - own - other)
     chargeAux rest (before + wu) (cost + step) own other n
 
-/-- Interval rank-charge `charge(axis, own, other, n)` (`campaign49_engine.cpp:241-250`),
-    explicitly gated on `own + other ≤ n` (`T = n - own - other ≥ 0`). -/
+/-- Interval rank-charge `charge(axis, own, other, n)` (`verifier/whole_board_h5.cpp`),
+    explicitly gated on `own + other ≤ n` (`δ = n - own - other ≥ 0`). -/
 def charge (axis : Axis) (own other n : Nat) : Int :=
   if own + other > n then 0
   else chargeAux axis 0 0 own other n
 
-/-- Corrected `axis_charge_excludes` (`campaign49_engine.cpp:252-259`):
+/-- Block-level rank-charge exclusion predicate (`axis_charge_excludes_h5` in `verifier/whole_board_h5.cpp`):
     NO color-swapped `opposite_axis` branch! -/
 def axisChargeExcludes (axis : Axis) (own other n target : Nat) : Bool :=
   let black := own * other
@@ -41,7 +41,7 @@ def axisChargeExcludes (axis : Axis) (own other n target : Nat) : Bool :=
   decide (black < target ∨ white < target ∨
     (own + other ≤ n ∧ 2 * (white : Int) + (black : Int) - charge axis own other n < 4 * (target : Int)))
 
-/-- Auxiliary loop for `fast_charge8_excludes` (`campaign49_engine.cpp:1461-1474`). -/
+/-- Auxiliary list loop for `fastCharge8Excludes`. -/
 def fastChargeListAux : List Nat → List Nat → Int → Int → Int → Int → Int → Int
   | h :: hs, u :: us, before, cost, own, other, n =>
     let wu : Int := (h : Int) - (u : Int)
@@ -50,7 +50,7 @@ def fastChargeListAux : List Nat → List Nat → Int → Int → Int → Int �
     fastChargeListAux hs us (before + wu) (cost + step) own other n
   | _, _, _, cost, _, _, _ => cost
 
-/-- Corrected `fast_charge8_excludes` (`campaign49_engine.cpp:1461-1474`). -/
+/-- List-based block-level rank-charge exclusion predicate (equivalent to `axisChargeExcludes`). -/
 def fastCharge8Excludes (h8 u8 : List Nat) (own other n target : Nat) : Bool :=
   let black := own * other
   let white := (n - own) * (n - other)
@@ -712,7 +712,7 @@ theorem charge_le_rowRankCharge (n own other : Nat) (rB : Nat → Bool) (axis : 
     rw [h0] at hm
     exact hm
 
-/-- MAIN SOUNDNESS THEOREM FOR `axisChargeExcludes` (`campaign49_engine.cpp:252-259`):
+/-- MAIN SOUNDNESS THEOREM FOR `axisChargeExcludes` (`axis_charge_excludes_h5` in `verifier/whole_board_h5.cpp`):
     For ANY `n > 0`, ANY `LineSeparation n B W rB cB sB dB`, and ANY interval partition `axis`
     matching `rB` (`own = countRange n rB`, `other = countRange n cB`),
     if `axisChargeExcludes axis own other n target = true`, then NO equal-army placement
