@@ -1,0 +1,78 @@
+# The first shortfall in the floor formula for peaceable queens
+
+How many queens can two equally large armies place on an $n \times n$ chessboard if opposing queens may never attack? We prove unconditionally that **`a(49) = 349`**, one below the proposed finite formula $\lfloor 7 \cdot 49^2 / 48 \rfloor = 350$. Alongside explicit conflict-free placements showing $a(n) \ge \lfloor 7n^2/48 \rfloor$ for every $1 \le n \le 48$, this establishes that **$n = 49$ is the smallest board where $a(n)$ falls short of $\lfloor 7n^2/48 \rfloor$**.
+
+[Read the paper (PDF)](paper/peaceable-queens-sdp.pdf) · [LaTeX source](paper/peaceable-queens-sdp.tex) · [Zero-trust audit receipt](validation/a49_compact_proof.receipt.json)
+
+## Zero-trust audit summary
+
+The upper bound $a(49) \le 349$ (excluding $350$ across all $132$ canonical area-feasible row/column count classes) was independently verified on CPU (zero GPU, zero CUDA, zero PyTorch) on an AMD Ryzen 7 9700X (16 threads, `g++ 13.3.0`, strict IEEE-754 `-ffp-contract=off`):
+
+| Quantity | Verified value |
+| --- | ---: |
+| Archive (`a49_compact_v1`, distributed separately) | `a49_compact_proof.a49z` |
+| Compressed size | `193,031,677,779` bytes (`179.77 GiB`) |
+| Archive SHA-256 | `ce6037f9a8ea9f9498f7daa169eedf176a2ac822fd6b81c5bce8d8ebccd9c39f` |
+| Canonical $(r,c)$ classes | `132` (`4,132,252,262` raw $H_5$ pairs → `951,866,101` $G_{16}$ orbits) |
+| Pruned by 1D rank-charge (Lean-4 verified) | `5,761,324` (`946,104,777` remaining) |
+| Base $H_5$ $T_{19}$-tiled SDP certificates audited | `4,086,655` (`4,086,648` sweep + `7` `pop0` witnesses; sweeps `945,730,268` orbits) |
+| Stage-B endgame records verified | `374,509` (`7` `pop0`, `148,981` `s48`, `225,521` `tree` with `2,630,339` cert + `18` Dinic/PQ leaves) |
+| Auxiliary $T_{19}$ certificates audited | `2,922,103` (`297,962` pinned $S_{48}=\pm 1$ + `2,624,141` unpinned tree leaves) |
+| Final surviving canonical orbits | **`0`** |
+| $349$-board positive control | Passed on all `4,086,655` base certificates |
+| Total pure-CPU replay time (16 threads) | **`31,007.12 s`** (`8 h 36 m 47 s`) |
+
+## Repository layout
+
+This repository contains everything needed to build the verifier, check the Lean 4 formalisation, verify all lower-bound placements for $1 \le n \le 49$, and replay the full whole-board audit (the `179.77 GiB` certificate archive itself is not tracked in git):
+
+- `paper/` — LaTeX source (`peaceable-queens-sdp.tex`) and compiled PDF (`peaceable-queens-sdp.pdf`).
+- `verifier/` — Exact pure-CPU zero-trust verifier stack (Python 3 + NumPy + strict IEEE-754 C++17):
+  - `audit_compact_proof.py` — standalone zero-trust `.a49z` CLI auditor (zero Python `assert`s; unconditional runtime guards).
+  - `compact_archive.py`, `gpu_tile_solver.py`, `benchmark_step1.py` — streaming `zstd` archive reader, delta-bitplane dequantiser, ctypes bridges, and exact dyadic residual helpers (no PyTorch or CUDA dependencies).
+  - `kere_tile_engine.cpp` — outward-rounded binary64 $T_{19}$ tiled $\ker(E)$ Cholesky verifier (`a49_audit_cert`, `a49_self_test`).
+  - `whole_board_h5.cpp` — deterministic $G_{16} = D_4 \times \mathbb{Z}_2$ canonical $H_5$ orbit engine, 1D rank-charge filter, and 16-way batch sweeper (`wb_self_test`).
+  - `a49_exact_flow.cpp` — exact 64-bit integer Dinic maximum-flow and Picard–Queyranne residual-cut verifier (`exact_self_test`).
+  - `build_and_selftest.sh` — compiles all three shared libraries with strict IEEE-754 flags and runs all built-in self-tests + lower-bound checks.
+  - `verify_lower_bounds.py` — independent square-by-square attack checker for all $48$ placements ($1 \le n \le 48$) and both $49 \times 49$ witnesses.
+- `lean/` — Pure Lean 4 (`v4.34.0`, no Mathlib, zero external axioms) soundness proofs of the 1D rank-charge inequality (`PeaceableQueens/RankCharge*.lean`), $T_{19}$ tiled $\ker(E)$ Cholesky residual upper bounds, $S_{48}=\pm 1$ splits, and recursive subblock partition completeness (`PeaceableQueens/KerESdp.lean`, `PeaceableQueens/KerET19.lean`).
+- `validation/` — Authoritative full-board audit receipt (`a49_compact_proof.receipt.json`), full audit log (`a49_compact_proof.audit.log`), explicit lower-bound witness table (`lower_bounds_1_49.json`), and SHA-256 digests of all verifier and Lean source files (`verifier_sha256.txt`).
+
+## Reproducing the verification
+
+### 1. Build the CPU verifier and run self-tests + lower-bound checks
+
+Requires Python 3 with NumPy, `g++` (C++17), and `zstd`:
+
+```sh
+./verifier/build_and_selftest.sh
+```
+
+### 2. Re-check the Lean 4 formalisation (optional, requires Lean 4 `v4.34.0`)
+
+```sh
+(cd lean && lake build)
+```
+
+### 3. Replay the full 132-class zero-trust audit on CPU
+
+Given the released archive `a49_compact_proof.a49z` (SHA-256 `ce6037f9a8ea9f9498f7daa169eedf176a2ac822fd6b81c5bce8d8ebccd9c39f`):
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u \
+    verifier/audit_compact_proof.py /path/to/a49_compact_proof.a49z \
+    --expect-full-132 --threads 16 \
+    --receipt-out a49_compact_proof.receipt.json
+```
+
+The archive's parent directory **must be writable**: the streaming loader creates temporary memmaps (`.a49_load_<pid>_*`) beside the archive as well as in `/dev/shm`. In the recorded replay of the `179.77 GiB` archive, the loader used `101.21 GiB` of disk scratch on the archive's filesystem (in addition to the archive itself), `120.61 GiB` in `/dev/shm`, and `8.12 GiB` of RAM, cleaning all temporary files automatically on exit. It writes a JSON receipt only after confirming zero surviving orbits and all positive controls.
+
+## Build the paper
+
+From the repository root, using a TeX installation with `pdfLaTeX`, `latexmk`, `TikZ`, and Latin Modern:
+
+```sh
+mkdir -p build
+latexmk -pdf -halt-on-error -outdir=build paper/peaceable-queens-sdp.tex
+cp build/peaceable-queens-sdp.pdf paper/peaceable-queens-sdp.pdf
+```

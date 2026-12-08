@@ -1,0 +1,25 @@
+# Build & LaTeX outputs
+build/
+paper/*.aux
+paper/*.log
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.out
+paper/*.synctex.gz
+
+# Compiled shared libraries & Python caches
+verifier/*.so
+verifier/__pycache__/
+__pycache__/
+*.pyc
+
+# Lean 4 build artifacts
+lean/.lake/
+
+# Proof certificate archives & checkpoints (distributed separately, not in git)
+*.a49z
+*.a49c
+*.a49d
+*.a49x
+*.a49st
+*.npz

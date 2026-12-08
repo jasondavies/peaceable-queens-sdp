@@ -1,0 +1,17 @@
+{
+  "status": "VERIFIED_ZERO_TRUST",
+  "archive": "a49_compact_proof.a49z",
+  "sha256": "ce6037f9a8ea9f9498f7daa169eedf176a2ac822fd6b81c5bce8d8ebccd9c39f",
+  "compressed_bytes": 193031677779,
+  "base_tile_mode": 1,
+  "aux_tile_mode": 1,
+  "classes_verified": 132,
+  "init_canonical_orbits": 951866101,
+  "rank_charge_pruned": 5761324,
+  "base_h5_certs": 4086655,
+  "aux_endgame_certs": 2922103,
+  "dinic_streams": 18,
+  "endgame_records": 374509,
+  "remaining_alive": 0,
+  "audit_sec": 31007.12
+}

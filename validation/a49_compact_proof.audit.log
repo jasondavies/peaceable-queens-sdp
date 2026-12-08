@@ -1,0 +1,47 @@
+  [STREAM-LOAD] Decompressed a49_compact_proof.a49z (179.77 GiB) in 361.0s (RAM=8.12 GiB, /dev/shm=120.61 GiB, NVMe=101.21 GiB)
+=== Zero-Trust Audit: a49_compact_proof.a49z ===
+  SHA-256      : ce6037f9a8ea9f9498f7daa169eedf176a2ac822fd6b81c5bce8d8ebccd9c39f
+  Compressed   : 193,031,677,779 bytes (188507497.8 KiB)
+  Base Bound   : T19 (tile_mode=1) | Aux: T19
+  Classes      : 132 (132-mode)
+  Orbits       : 951,866,101 init -> RankCharge pruned 5,761,324 -> 946,104,777 to prove
+  Certificates : 4,086,655 base H5 + 2,922,103 aux + 18 Dinic streams
+    [1/3a] Audited 500,000/4,086,655 base H5 certs (371.3s)
+    [1/3a] Audited 1,000,000/4,086,655 base H5 certs (769.8s)
+    [1/3a] Audited 1,500,000/4,086,655 base H5 certs (1168.2s)
+    [1/3a] Audited 2,000,000/4,086,655 base H5 certs (1565.5s)
+    [1/3a] Audited 2,500,000/4,086,655 base H5 certs (1964.7s)
+    [1/3a] Audited 3,000,000/4,086,655 base H5 certs (2363.3s)
+    [1/3a] Audited 3,500,000/4,086,655 base H5 certs (2761.6s)
+    [1/3a] Audited 4,000,000/4,086,655 base H5 certs (3162.3s)
+    [1/3a] Audited 4,086,655/4,086,655 base H5 certs (3234.8s)
+    [1/3b] Swept 50,000/4,086,655 base certs -> alive=117,579,920 (2958.5s)
+    [1/3b] Swept 100,000/4,086,655 base certs -> alive=71,465,169 (4851.2s)
+    [1/3b] Swept 200,000/4,086,655 base certs -> alive=43,447,444 (7800.1s)
+    [1/3b] Swept 380,000/4,086,655 base certs -> alive=18,698,555 (11041.1s)
+    [1/3b] Swept 630,000/4,086,655 base certs -> alive=11,442,771 (13841.0s)
+    [1/3b] Swept 880,000/4,086,655 base certs -> alive=8,676,973 (15844.6s)
+    [1/3b] Swept 1,130,000/4,086,655 base certs -> alive=5,677,945 (17579.3s)
+    [1/3b] Swept 1,380,000/4,086,655 base certs -> alive=4,964,542 (18762.6s)
+    [1/3b] Swept 1,630,000/4,086,655 base certs -> alive=4,318,521 (19818.3s)
+    [1/3b] Swept 1,880,000/4,086,655 base certs -> alive=3,717,368 (20674.1s)
+    [1/3b] Swept 2,130,000/4,086,655 base certs -> alive=3,408,636 (21406.0s)
+    [1/3b] Swept 2,380,000/4,086,655 base certs -> alive=2,676,468 (22130.4s)
+    [1/3b] Swept 2,630,000/4,086,655 base certs -> alive=2,153,950 (22734.0s)
+    [1/3b] Swept 2,880,000/4,086,655 base certs -> alive=1,793,450 (23252.9s)
+    [1/3b] Swept 3,130,000/4,086,655 base certs -> alive=1,511,865 (23719.7s)
+    [1/3b] Swept 3,380,000/4,086,655 base certs -> alive=1,242,544 (24153.9s)
+    [1/3b] Swept 3,630,000/4,086,655 base certs -> alive=857,807 (24516.8s)
+    [1/3b] Swept 3,880,000/4,086,655 base certs -> alive=602,595 (24827.2s)
+    [1/3b] Swept 4,086,655/4,086,655 base certs -> alive=374,509 (24991.7s)
+  [1/3] Audited 4,086,655 base H5 certs -> swept 945,730,268 orbits, 374,509 remaining for Stage-B
+    [2/3] Verified 50,000/374,509 Stage-B records (334,762 unique aux audited, 270.8s)
+    [2/3] Verified 100,000/374,509 Stage-B records (707,348 unique aux audited, 570.4s)
+    [2/3] Verified 150,000/374,509 Stage-B records (1,121,196 unique aux audited, 903.4s)
+    [2/3] Verified 200,000/374,509 Stage-B records (1,468,295 unique aux audited, 1182.4s)
+    [2/3] Verified 250,000/374,509 Stage-B records (1,866,771 unique aux audited, 1561.6s)
+    [2/3] Verified 300,000/374,509 Stage-B records (2,303,393 unique aux audited, 1911.2s)
+    [2/3] Verified 350,000/374,509 Stage-B records (2,721,509 unique aux audited, 2249.4s)
+    [2/3] Verified 374,509/374,509 Stage-B records (2,922,103 unique aux audited, 2408.0s)
+  [2/3] Verified 374,509 Stage-B endgame records & 2,922,103 aux certs.
+  [3/3] ZERO-TRUST AUDIT PASSED in 31007.12s (0 / 951,866,101 orbits alive; 349-board positive control OK)!
